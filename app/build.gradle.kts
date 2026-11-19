@@ -14,10 +14,10 @@ android {
 
     defaultConfig {
         applicationId = "ru.antonkw.kwbooktrack"
-        minSdk = 31
+        minSdk = 28
         targetSdk = 34
-        versionCode = 112
-        versionName = "0.9.5"
+        versionCode = 121
+        versionName = "0.9.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
