@@ -307,11 +307,32 @@ fun BookDetailScreen(
                                 }
                             }
                         }
-                        // Оценка — звёздами прямо на карточке: тап ставит
-                        // оценку, повторный тап по той же звезде снимает её.
-                        RatingStars(rating = book.rating) { value ->
-                            scope.launch { viewModel.setRating(value.takeIf { it > 0 }) }
+                        // Дата прочтения — в этом же первом блоке: как у фильма,
+                        // где дата просмотра тоже живёт рядом с оценкой.
+                        // Без дат подпись «отметить прочитанным», с датами —
+                        // «добавить дату» (перечитывание).
+                        OutlinedButton(
+                            onClick = { showFinishDatePicker = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (state.dates.isEmpty()) R.string.action_mark_read
+                                    else R.string.action_add_finish_date,
+                                ),
+                            )
                         }
+                        // Оценка — под кнопкой, в одну строку и вровень с
+                        // текстом: ряд смещён на ширину обложки.
+                        RatingStars(
+                            rating = book.rating,
+                            onRate = { value ->
+                                scope.launch { viewModel.setRating(value.takeIf { it > 0 }) }
+                            },
+                            modifier = Modifier.padding(start = TEXT_COLUMN_OFFSET, top = 12.dp),
+                        )
                     }
                 }
             }
@@ -421,22 +442,6 @@ fun BookDetailScreen(
                                 .fillMaxWidth()
                                 .padding(top = 12.dp),
                         )
-                        // Дата прочтения — как у фильма: диалог с датой.
-                        // Без дат подпись «отметить прочитанным», с датами —
-                        // «добавить дату» (перечитывание).
-                        OutlinedButton(
-                            onClick = { showFinishDatePicker = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                        ) {
-                            Text(
-                                stringResource(
-                                    if (state.dates.isEmpty()) R.string.action_mark_read
-                                    else R.string.action_add_finish_date,
-                                ),
-                            )
-                        }
                     }
                 }
             }
@@ -685,6 +690,14 @@ private fun SessionRow(session: ReadingSessionEntity, delta: Int?) {
 // cheap). DateTimeFormatter itself is immutable and documented as thread-safe.
 private val SESSION_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", Locale("ru"))
 private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale("ru"))
+
+/**
+ * Отступ ряда оценки: текст в шапке начинается после обложки.
+ *
+ * 96 dp высоты обложки × 2/3 (ширина) + 4 dp её правый отступ + 12 dp
+ * зазор между колонками.
+ */
+private val TEXT_COLUMN_OFFSET = 80.dp
 
 /** Дата (прочитал, купил) — хранится в полнонь UTC. */
 private fun formatDate(epochMs: Long): String =
