@@ -189,6 +189,15 @@ class TellicoImportViewModelTest {
     }
 
     @Test
+    fun progressIsClearedWhenImportFinishes() = runTest(dispatcher) {
+        val file = zip("books.tc", "tellico.xml" to TELLICO_XML)
+        vm.importFromUri(Uri.fromFile(file))
+        val state = vm.state.first { !it.inProgress }
+        assertThat(state.result).isNotNull()
+        assertThat(state.progress).isNull()
+    }
+
+    @Test
     fun ownBackupArchiveIsImportedAsBackup() = runTest(dispatcher) {
         val file = zip(
             "backup.zip",

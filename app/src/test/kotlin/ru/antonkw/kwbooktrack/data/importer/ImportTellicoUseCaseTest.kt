@@ -166,6 +166,17 @@ class ImportTellicoUseCaseTest {
     }
 
     @Test
+    fun progressIsReportedForEveryRecord() = runTest {
+        val seen = mutableListOf<Pair<Int, Int>>()
+        useCase(
+            listOf(recordWithCover("a.webp", "Дюна"), recordWithCover("b.webp", "Солярис")),
+            ImportTellicoOptions(assetRoot = staging, coverOutputDir = outputDir),
+            onProgress = { done, total -> seen += done to total },
+        )
+        assertThat(seen).containsExactly(1 to 2, 2 to 2).inOrder()
+    }
+
+    @Test
     fun skippedMovieDoesNotBreakBookImport() = runTest {
         // Фильм без названия пропускается, но книга из того же файла
         // импортируется: одна плохая запись не должна ронять импорт.

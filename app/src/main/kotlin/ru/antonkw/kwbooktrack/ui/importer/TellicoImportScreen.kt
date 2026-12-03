@@ -12,7 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -86,7 +86,28 @@ fun TellicoImportScreen(
             }
 
             if (state.inProgress) {
-                Card { Column(modifier = Modifier.padding(16.dp)) { CircularProgressIndicator() } }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        val progress = state.progress
+                        if (progress != null) {
+                            LinearProgressIndicator(
+                                progress = { progress.done.toFloat() / progress.total },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                stringResource(R.string.tellico_import_progress, progress.done, progress.total),
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        } else {
+                            // Файл ещё копируется/распаковывается — счётчика нет.
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                stringResource(R.string.tellico_import_running),
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                    }
+                }
             }
 
             state.result?.let { r ->

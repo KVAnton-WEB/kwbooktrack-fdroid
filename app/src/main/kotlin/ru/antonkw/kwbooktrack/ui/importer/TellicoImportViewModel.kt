@@ -33,8 +33,12 @@ sealed interface UiText {
     data class Raw(val raw: String) : UiText
 }
 
+/** Сколько записей уже обработано — для определённого индикатора. */
+data class ImportProgress(val done: Int, val total: Int)
+
 data class ImportUiState(
     val inProgress: Boolean = false,
+    val progress: ImportProgress? = null,
     val result: ImportTellicoResult? = null,
     val error: UiText? = null,
 )
@@ -53,7 +57,11 @@ class TellicoImportViewModel @Inject constructor(
         if (_state.value.inProgress) return
         // copy() leaves result intact — keeps the previous result visible while
         // the new import runs instead of blanking it on every picker tap.
-        _state.value = _state.value.copy(inProgress = true, error = null)
+        _state.value = _state.value.copy(inProgress = true, progress = null, error = null)
+        // Пустой архив счётчика не даёт: делить на ноль нельзя, «0 из 0» — тоже.
+        val onProgress: (Int, Int) -> Unit = { done, total ->
+            if (total > 0) _state.value = _state.value.copy(progress = ImportProgress(done, total))
+        }
         viewModelScope.launch {
             val cacheDir = File(context.cacheDir, "imports").apply { mkdirs() }
             // Имя без расширения: файл может оказаться не zip (голый XML или CSV).
@@ -70,7 +78,7 @@ class TellicoImportViewModel @Inject constructor(
                     return@launch
                 }
                 // Определение формата и импорт — тоже не с главного потока.
-                val result = withContext(Dispatchers.IO) { importFile(tempFile) }
+                val result = withContext(Dispatchers.IO) { importFile(tempFile, onProgress) }
                 _state.value = importState(result)
             } catch (e: CancellationException) {
                 // Отмена — не ошибка импорта: пользователь закрыл экран или
@@ -123,13 +131,16 @@ class TellicoImportViewModel @Inject constructor(
      * Формат определяется по содержимому файла, а не по расширению: `.tc` — это zip,
      * как и свой бэкап приложения, а переименованный `.xml` ничем не отличается.
      */
-    private suspend fun importFile(file: File): ImportTellicoResult {
+    private suspend fun importFile(
+        file: File,
+        onProgress: (done: Int, total: Int) -> Unit,
+    ): ImportTellicoResult {
         val format = ImportFormatDetector.detect(file)
         // Обложки и фото кладутся в filesDir — апплиер сам создаёт filesDir/covers.
         return when (format) {
-            ImportFormat.KWBOOKTRACK_ZIP -> importKwBooktrackZipUseCase(file, context.filesDir)
+            ImportFormat.KWBOOKTRACK_ZIP -> importKwBooktrackZipUseCase(file, context.filesDir, onProgress)
             ImportFormat.TELLICO_XML, ImportFormat.TELLICO_CSV ->
-                importTellicoZipUseCase(file, format, context.filesDir)
+                importTellicoZipUseCase(file, format, context.filesDir, onProgress)
         }
     }
 
