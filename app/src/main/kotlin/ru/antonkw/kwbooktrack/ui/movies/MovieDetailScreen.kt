@@ -58,6 +58,7 @@ import ru.antonkw.kwbooktrack.data.time.toDayDate
 import ru.antonkw.kwbooktrack.data.time.toDayMs
 import ru.antonkw.kwbooktrack.data.time.toLocalDay
 import ru.antonkw.kwbooktrack.ui.common.CoverImage
+import ru.antonkw.kwbooktrack.ui.common.CopyableText
 import ru.antonkw.kwbooktrack.ui.common.ExtraFieldsSection
 import ru.antonkw.kwbooktrack.ui.common.formatDuration
 import ru.antonkw.kwbooktrack.ui.common.MarkdownText
@@ -188,12 +189,12 @@ fun MovieDetailScreen(
                     },
                 )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    CopyableText(
                         text = movie.title,
                         style = MaterialTheme.typography.titleLarge,
                     )
                     movie.originalTitle?.let {
-                        Text(
+                        CopyableText(
                             text = it,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -380,7 +381,7 @@ private fun MovieFieldRows(labelRes: Int, values: List<String>) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         values.forEach {
-            Text(text = it, style = MaterialTheme.typography.bodyMedium)
+            CopyableText(text = it, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -400,7 +401,7 @@ private fun MovieFieldRow(labelRes: Int, value: String?) {
         if (url != null) {
             UrlText(url)
         } else {
-            Text(text = value, style = MaterialTheme.typography.bodyMedium)
+            CopyableText(text = value, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

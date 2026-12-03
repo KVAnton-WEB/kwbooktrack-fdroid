@@ -65,6 +65,7 @@ import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.db.entity.ReadingSessionEntity
 import ru.antonkw.kwbooktrack.ui.common.ExtraFieldsSection
+import ru.antonkw.kwbooktrack.ui.common.CopyableText
 import ru.antonkw.kwbooktrack.ui.common.PhotoGalleryDialog
 import ru.antonkw.kwbooktrack.ui.common.PhotoSource
 import ru.antonkw.kwbooktrack.ui.common.labelRes
@@ -216,8 +217,8 @@ fun BookDetailScreen(
                                 } else null,
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(book.title, style = MaterialTheme.typography.headlineSmall)
-                                Text(book.author, style = MaterialTheme.typography.bodyMedium)
+                                CopyableText(book.title, style = MaterialTheme.typography.headlineSmall)
+                                CopyableText(book.author, style = MaterialTheme.typography.bodyMedium)
                                 val meta = listOfNotNull(
                                     book.year?.toString(),
                                     book.publisher,
@@ -226,14 +227,14 @@ fun BookDetailScreen(
                                     book.rating?.let { "★".repeat(it) },
                                 ).joinToString(" · ")
                                 if (meta.isNotEmpty()) {
-                                    Text(meta, style = MaterialTheme.typography.bodySmall)
+                                    CopyableText(meta, style = MaterialTheme.typography.bodySmall)
                                 }
                                 val purchaseInfo = listOfNotNull(
                                     book.purchaseDate?.let { formatDate(it) }?.let { stringResource(R.string.label_purchased_on, it) },
                                     book.purchasePrice?.let { stringResource(R.string.price_value, it) },
                                 )
                                 if (purchaseInfo.isNotEmpty()) {
-                                    Text(
+                                    CopyableText(
                                         text = purchaseInfo.joinToString(" · "),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -241,7 +242,7 @@ fun BookDetailScreen(
                                 }
                                 // Все даты прочтения — по возрастанию.
                                 state.dates.forEach { ts ->
-                                    Text(
+                                    CopyableText(
                                         text = stringResource(R.string.label_finished_on, formatDate(ts)),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary,
