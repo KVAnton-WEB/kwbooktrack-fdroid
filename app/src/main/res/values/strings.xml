@@ -64,6 +64,7 @@
     <string name="note_copied">Скопировано</string>
     <string name="action_apply">Применить</string>
     <string name="action_edit">Редактировать</string>
+    <string name="action_close">Закрыть</string>
     <string name="action_rate">Оценить</string>
     <string name="dialog_rate_title">Оцените книгу</string>
     <string name="label_purchased_on">Куплено: %1$s</string>

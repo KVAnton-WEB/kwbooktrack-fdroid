@@ -64,6 +64,7 @@
     <string name="note_copied">Copied</string>
     <string name="action_apply">Apply</string>
     <string name="action_edit">Edit</string>
+    <string name="action_close">Close</string>
     <string name="action_rate">Rate</string>
     <string name="dialog_rate_title">Rate this book</string>
     <string name="label_purchased_on">Purchased: %1$s</string>

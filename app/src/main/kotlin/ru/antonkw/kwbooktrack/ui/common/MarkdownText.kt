@@ -97,3 +97,17 @@ private fun androidx.compose.ui.text.font.FontStyle?.toAndroidTypeface(): Int = 
     androidx.compose.ui.text.font.FontStyle.Italic -> Typeface.ITALIC
     else -> Typeface.NORMAL
 }
+
+/**
+ * Плоский текст для превью: карточка фильма показывает три строки, а не
+ * полстраницы markdown. Картинки выкидываем, ссылки — текстом.
+ */
+internal fun markdownPreview(markdown: String, maxChars: Int = 220): String {
+    val plain = markdown
+        .replace(Regex("!\\[[^]]*]\\([^)]*\\)"), " ")
+        .replace(Regex("\\[([^]]*)]\\([^)]*\\)"), "$1")
+        .replace(Regex("[#>*_`~]"), "")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    return if (plain.length <= maxChars) plain else plain.take(maxChars).trimEnd() + "…"
+}
