@@ -55,6 +55,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +113,16 @@ fun LibraryScreen(
     val period by viewModel.currentPeriod.collectAsStateWithLifecycle()
     val filter by viewModel.currentFilter.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    // Один state на оба режима. Скроллим вверх только при фактической смене
+    // типа: при возврате с карточки LibraryScreen компонуется заново, и
+    // безусловный эффект сбрасывал бы восстановленную позицию.
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var lastMediaType by remember { mutableStateOf<MediaType?>(null) }
+    LaunchedEffect(mediaType) {
+        if (lastMediaType != null && lastMediaType != mediaType) listState.scrollToItem(0)
+        lastMediaType = mediaType
+    }
 
     var showDatePicker by remember { mutableStateOf(false) }
 
@@ -309,7 +320,6 @@ fun LibraryScreen(
                             )
                         }
                     } else {
-                        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
                         val controller = rememberScrollbarController(listState)
                         Box(modifier = Modifier.fillMaxSize()) {
                             // Видимая полоса — 8dp в правом поле экрана, поля
