@@ -183,13 +183,15 @@ private fun NoteListRow(item: NoteListItem, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                item.note.page?.let {
-                    Text(
-                        text = stringResource(R.string.session_end_page, it),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
+                if (item.note.mediaType == ru.antonkw.kwbooktrack.data.db.entity.MediaType.BOOKS) {
+                    item.note.page?.let {
+                        Text(
+                            text = stringResource(R.string.session_end_page, it),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
             }
         }

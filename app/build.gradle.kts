@@ -16,8 +16,8 @@ android {
         applicationId = "ru.antonkw.kwbooktrack"
         minSdk = 28
         targetSdk = 34
-        versionCode = 129
-        versionName = "0.9.8-ux.5"
+        versionCode = 130
+        versionName = "0.9.8-ux.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
