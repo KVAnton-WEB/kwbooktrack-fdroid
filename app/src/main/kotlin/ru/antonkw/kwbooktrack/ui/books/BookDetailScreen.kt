@@ -102,10 +102,8 @@ fun BookDetailScreen(
     var pageInput by remember { mutableStateOf("") }
     var notesQuery by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    var showFinishDialog by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
     var showCoverViewer by remember { mutableStateOf(false) }
-    var tempRating by remember { mutableStateOf(0) }
     val book = state.book
 
     androidx.compose.runtime.LaunchedEffect(deleted) {
@@ -359,62 +357,6 @@ fun BookDetailScreen(
                                 .fillMaxWidth()
                                 .padding(top = 12.dp),
                         )
-                        if (book.status != BookStatus.FINISHED) {
-                            OutlinedButton(
-                                onClick = {
-                                    tempRating = book.rating ?: 0
-                                    showFinishDialog = true
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp),
-                            ) { Text(stringResource(R.string.action_i_finished)) }
-                            if (showFinishDialog) {
-                                AlertDialog(
-                                    onDismissRequest = { showFinishDialog = false },
-                                    title = { Text(stringResource(R.string.dialog_rate_title)) },
-                                    text = {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.Center,
-                                        ) {
-                                            (1..5).forEach { star ->
-                                                IconButton(onClick = {
-                                                    tempRating = if (tempRating == star) 0 else star
-                                                }) {
-                                                    if (tempRating >= star) {
-                                                        Icon(
-                                                            Icons.Filled.Star,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.tertiary,
-                                                        )
-                                                    } else {
-                                                        Icon(
-                                                            Icons.Outlined.Star,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.outline,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    },
-                                    confirmButton = {
-                                        TextButton(onClick = {
-                                            showFinishDialog = false
-                                            scope.launch {
-                                                viewModel.markFinished(tempRating.takeIf { it > 0 })
-                                            }
-                                        }) { Text(stringResource(R.string.action_save)) }
-                                    },
-                                    dismissButton = {
-                                        TextButton(onClick = { showFinishDialog = false }) {
-                                            Text(stringResource(R.string.action_cancel))
-                                        }
-                                    },
-                                )
-                            }
-                        }
                     }
                 }
             }

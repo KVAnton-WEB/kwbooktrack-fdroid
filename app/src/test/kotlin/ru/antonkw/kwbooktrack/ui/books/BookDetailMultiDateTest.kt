@@ -96,7 +96,7 @@ class BookDetailMultiDateTest {
         )
 
         val vm = viewModelFor(id)
-        vm.markFinished(null)
+        vm.addFinishDate(LocalDate.now().toDayMs())
         advanceUntilIdle()
 
         val book = bookRepository.findById(id)!!
@@ -123,7 +123,7 @@ class BookDetailMultiDateTest {
         mediaDates.replaceFor(id, MediaType.BOOKS, listOf(march))
 
         val vm = viewModelFor(id)
-        vm.markFinished(null)
+        vm.addFinishDate(LocalDate.now().toDayMs())
         advanceUntilIdle()
 
         assertThat(mediaDates.getFor(id, MediaType.BOOKS)).contains(march)

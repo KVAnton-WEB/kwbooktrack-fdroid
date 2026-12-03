@@ -141,29 +141,37 @@ class BookDetailViewModel @Inject constructor(
         )
     }
 
-    suspend fun markFinished(rating: Int?) {
-        // Отметка и даты — одной транзакцией: иначе между записями книга
-        // осталась бы прочитанной без сегодняшней даты перечитывания.
+    /** Оценка: null — снять. Статус не трогаем: оценить можно и читаемую книгу. */
+    suspend fun setRating(rating: Int?) {
+        val book = bookRepository.findById(bookId) ?: return
+        bookRepository.update(book.copy(rating = rating?.coerceIn(1, 5)))
+    }
+
+    /** «Одолжено» — галочка на карточке. Статус не трогаем. */
+    suspend fun setLent(lent: Boolean) {
+        val book = bookRepository.findById(bookId) ?: return
+        bookRepository.update(book.copy(isLent = lent))
+    }
+
+    /**
+     * Добавить дату прочтения — как «отметить просмотр» у фильма.
+     *
+     * Основная дата — самая ранняя (инвариант [mediaDates]): если добавляемая
+     * раньше всех, она уходит в `finished_at`, прежняя основная — в
+     * дополнительные. Транзакцией: иначе падение между записями оставило бы
+     * дату без основной.
+     */
+    suspend fun addFinishDate(date: Long) {
         database.withTransaction {
-            val now = System.currentTimeMillis()
             val book = bookRepository.findById(bookId) ?: return@withTransaction
-            // Отметить прочитанным — добавить дату, а не заменить: книга,
-            // прочитанная в январе и отмеченная прочитанной в ноябре, сохраняет
-            // обе даты. Основная — самая ранняя.
             val extra = mediaDateRepository.getFor(bookId, MediaType.BOOKS)
-            // Дата — полночь по местному времени (как в остальных колонках с
-            // датами), иначе «два прочтения» в один день не отличались бы от
-            // одного.
-            val today = LocalDate.now().toDayMs()
-            // Прежние даты перечитывания не теряются: «отметить прочитанным»
-            // добавляет дату, а не заменяет список.
-            val dates = (listOfNotNull(book.finishedAt) + extra + today).distinct().sorted()
+            // distinct: повторное «отметить прочитанным» тем же днём не должно
+            // добавлять вторую одинаковую дату.
+            val dates = mediaDates(book.finishedAt, extra + date).distinct().sorted()
             bookRepository.update(
                 book.copy(
                     status = ru.antonkw.kwbooktrack.data.db.entity.BookStatus.FINISHED,
                     finishedAt = dates.first(),
-                    rating = rating?.coerceIn(1, 5),
-                    updatedAt = now,
                 ),
             )
             mediaDateRepository.replaceFor(bookId, MediaType.BOOKS, dates.drop(1))
