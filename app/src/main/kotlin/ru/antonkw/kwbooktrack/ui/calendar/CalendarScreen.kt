@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -168,22 +170,37 @@ fun CalendarScreen(
                 }
             }
 
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(7),
-                contentPadding = PaddingValues(0.dp),
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
-                verticalArrangement = Arrangement.spacedBy(0.dp),
-                modifier = Modifier.fillMaxSize().padding(top = 4.dp),
-            ) {
-                // Key on the date string so scroll state and any per-cell state survive month
-                // changes — without it, swapping the underlying days list leaves
-                // the grid thinking item N at index N when in fact the date moved.
-                items(
-                    count = uiState.days.size,
-                    key = { idx -> uiState.days[idx]?.date?.toString() ?: "pad_$idx" },
-                ) { idx ->
-                    val day = uiState.days[idx]
-                    DayCell(day = day, mode = mode, isMovies = mediaType == MediaType.MOVIES, onOpenMedia = onOpenMedia)
+            // weight(1f), а не fillMaxSize(): в Column не-взвешенный ребёнок
+            // получает всю высоту родителя, и сетка с fillMaxSize() уезжала бы
+            // за нижний край — именно так календарь и не помещался.
+            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
+                // Сетка целиком на экране: ячейка делит свободную высоту на
+                // число недель. В ландшафте не мельче 72dp — тогда сетка скроллится.
+                val weeks = (uiState.days.size / 7).coerceAtLeast(1)
+                val cellHeight = (maxHeight / weeks.toFloat()).coerceIn(72.dp, 140.dp)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(7),
+                    contentPadding = PaddingValues(0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    // Key on the date string so scroll state and any per-cell state survive month
+                    // changes — without it, swapping the underlying days list leaves
+                    // the grid thinking item N at index N when in fact the date moved.
+                    items(
+                        count = uiState.days.size,
+                        key = { idx -> uiState.days[idx]?.date?.toString() ?: "pad_$idx" },
+                    ) { idx ->
+                        val day = uiState.days[idx]
+                        DayCell(
+                            day = day,
+                            mode = mode,
+                            isMovies = mediaType == MediaType.MOVIES,
+                            cellHeight = cellHeight,
+                            onOpenMedia = onOpenMedia,
+                        )
+                    }
                 }
             }
         }
@@ -246,13 +263,14 @@ private fun DayCell(
     day: CalendarDay?,
     mode: CalendarMode,
     isMovies: Boolean,
+    cellHeight: Dp,
     onOpenMedia: (MediaType, Long) -> Unit,
 ) {
     val mediaType = if (isMovies) MediaType.MOVIES else MediaType.BOOKS
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(140.dp)
+            .height(cellHeight)
             .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
             .padding(2.dp),
         verticalArrangement = Arrangement.Top,
@@ -308,12 +326,11 @@ private fun DayCell(
                         }
                     }
                     else -> {
-                        val perTileHeight = (110.dp / day.books.size.coerceAtMost(3))
                         day.books.take(3).forEach { book ->
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(perTileHeight)
+                                    .weight(1f, fill = true)
                                     .padding(vertical = 1.dp),
                             ) {
                                 CoverTile(book, fillHeight = true, mediaType = mediaType, onOpenMedia = onOpenMedia)
