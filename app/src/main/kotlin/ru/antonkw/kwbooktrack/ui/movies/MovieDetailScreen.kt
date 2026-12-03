@@ -1,6 +1,5 @@
 package ru.antonkw.kwbooktrack.ui.movies
 
-import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,9 +97,6 @@ fun MovieDetailScreen(
     var showCoverViewer by remember { mutableStateOf(false) }
     var galleryIndex by remember { mutableStateOf(-1) }
     var showWatchPicker by remember { mutableStateOf(false) }
-    // Какая секция длинного текста открыта в поп-апе: сюжет, рецензия, комментарии.
-    var openSection by remember { mutableStateOf<MovieSection?>(null) }
-    val context = LocalContext.current
 
     // Навигацию зовём из эффекта, а не из тела композиции: popBackStack во
     // время композиции оставлял NavHost с пустым экраном — чёрный кадр без
@@ -258,12 +253,16 @@ fun MovieDetailScreen(
 
             val plot = movie.plot
             if (!plot.isNullOrBlank()) {
-                MovieTextSection(R.string.movie_field_plot, plot) { openSection = MovieSection.PLOT }
+                // Тап — сразу в редактор фильма: там это поле.
+                MovieTextSection(R.string.movie_field_plot, plot) { onEditMovie(movie.id) }
             }
 
             if (review != null) {
+                // Рецензия — заметка: тап открывает её окно, где сверху уже
+                // есть «редактировать», «поделиться» и «копировать». Диалог
+                // между ними был лишним.
                 MovieTextSection(R.string.movie_field_review, review.bodyMd) {
-                    openSection = MovieSection.REVIEW
+                    onOpenNote(review.id)
                 }
             } else {
                 // Рецензии ещё нет — показываем входную точку, чтобы не искать
@@ -283,7 +282,7 @@ fun MovieDetailScreen(
             val comments = movie.comments
             if (!comments.isNullOrBlank()) {
                 MovieTextSection(R.string.movie_field_comments, comments) {
-                    openSection = MovieSection.COMMENTS
+                    onEditMovie(movie.id)
                 }
             }
 
@@ -320,56 +319,6 @@ fun MovieDetailScreen(
             }
 
             Spacer(modifier = Modifier.height(96.dp))
-        }
-
-        val section = openSection
-        if (section != null) {
-            val body = when (section) {
-                MovieSection.PLOT -> movie.plot.orEmpty()
-                MovieSection.REVIEW -> review?.bodyMd.orEmpty()
-                MovieSection.COMMENTS -> movie.comments.orEmpty()
-            }
-            val titleRes = when (section) {
-                MovieSection.PLOT -> R.string.movie_field_plot
-                MovieSection.REVIEW -> R.string.movie_field_review
-                MovieSection.COMMENTS -> R.string.movie_field_comments
-            }
-            AlertDialog(
-                onDismissRequest = { openSection = null },
-                title = { Text(stringResource(titleRes)) },
-                text = {
-                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                        MarkdownText(markdown = body)
-                    }
-                },
-                confirmButton = {
-                    Row {
-                        TextButton(onClick = {
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, movie.title)
-                                putExtra(Intent.EXTRA_TEXT, "${movie.title}\n\n$body")
-                            }
-                            context.startActivity(
-                                Intent.createChooser(send, context.getString(R.string.action_share)),
-                            )
-                        }) { Text(stringResource(R.string.action_share)) }
-                        TextButton(onClick = {
-                            openSection = null
-                            when (section) {
-                                // Рецензия правится в редакторе заметки, остальное — в редакторе фильма.
-                                MovieSection.REVIEW -> review?.let { onOpenNote(it.id) }
-                                else -> onEditMovie(movie.id)
-                            }
-                        }) { Text(stringResource(R.string.action_edit)) }
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { openSection = null }) {
-                        Text(stringResource(R.string.action_close))
-                    }
-                },
-            )
         }
     }
 
@@ -466,10 +415,7 @@ private fun MovieFieldRow(labelRes: Int, value: String?) {
     }
 }
 
-/** Секции длинного текста карточки фильма — каждая открывается поп-апом. */
-private enum class MovieSection { PLOT, REVIEW, COMMENTS }
-
-/** Секция длинного текста: три строки превью, тап — полный текст в диалоге. */
+/** Секция длинного текста: три строки превью, тап — к самому тексту. */
 @Composable
 private fun MovieTextSection(@StringRes titleRes: Int, markdown: String, onOpen: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
