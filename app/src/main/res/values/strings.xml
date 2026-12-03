@@ -292,6 +292,7 @@
     <string name="calendar_prev_month">Предыдущий месяц</string>
     <string name="calendar_next_month">Следующий месяц</string>
     <string name="calendar_today">К текущему</string>
+    <string name="calendar_today_hint">Вернуться к текущему дню</string>
     <string name="calendar_mode_pages">Страницы</string>
 
     <!-- Weekdays -->

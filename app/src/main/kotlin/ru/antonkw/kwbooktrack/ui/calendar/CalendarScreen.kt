@@ -1,8 +1,10 @@
 package ru.antonkw.kwbooktrack.ui.calendar
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,27 +20,32 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberTooltipState
 import ru.antonkw.kwbooktrack.ui.common.MonthYearPickerDialog
 import ru.antonkw.kwbooktrack.ui.common.formatDurationCompact
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,10 +64,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 import ru.antonkw.kwbooktrack.R
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun CalendarScreen(
     onBack: () -> Unit,
@@ -149,12 +157,47 @@ fun CalendarScreen(
                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
                     )
                 }
+                // «К текущему» — иконкой в той же строке: подпись отдельной
+                // строкой занимала место, а читать её всё равно приходилось
+                // не каждый раз. Долгое нажатие показывает подсказку, что
+                // иконка возвращает к сегодняшнему дню.
+                val tooltipState = rememberTooltipState()
+                val tooltipScope = rememberCoroutineScope()
+                TooltipBox(
+                    positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                    tooltip = {
+                        PlainTooltip {
+                            Text(stringResource(R.string.calendar_today_hint))
+                        }
+                    },
+                    state = tooltipState,
+                    // Жест ловим сами: кнопка перехватывает долгое нажатие, и
+                    // штатная подсказка TooltipBox не показывается.
+                    enableUserInput = false,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .combinedClickable(
+                                // Кнопка не отключается, когда мы уже на
+                                // текущем месяце: отключённая кнопка съедает
+                                // долгое нажатие, и подсказку не показать.
+                                // Вместо этого иконка просто приглушена, а
+                                // тап ничего не делает.
+                                onClick = { if (month < maxYm) viewModel.goToMonth(maxYm) },
+                                onLongClick = { tooltipScope.launch { tooltipState.show() } },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Today,
+                            contentDescription = stringResource(R.string.calendar_today),
+                            tint = if (month < maxYm) MaterialTheme.colorScheme.onSurface
+                                   else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                        )
+                    }
+                }
             }
-            TextButton(
-                onClick = { viewModel.goToMonth(maxYm) },
-                enabled = month < maxYm,
-                modifier = Modifier.align(Alignment.End),
-            ) { Text(stringResource(R.string.calendar_today)) }
 
             Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 val weekdays = stringArrayResource(R.array.weekdays_short)
