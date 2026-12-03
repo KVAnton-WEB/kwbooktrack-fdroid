@@ -146,8 +146,10 @@ class BookDetailViewModelTest {
         val bookId = bookRepository.insert(sampleBook("Dune", pageCount = 500))
 
         val viewModel = viewModelForBook(bookId)
-        viewModel.addFinishDate(LocalDate.now().toDayMs())
+        // Оценка ставится ДО добавления даты: так проверка видит, что запись
+        // даты не затирает оценку.
         viewModel.setRating(5)
+        viewModel.addFinishDate(LocalDate.now().toDayMs())
 
         val updated = bookRepository.findById(bookId)!!
         assertThat(updated.status).isEqualTo(BookStatus.FINISHED)

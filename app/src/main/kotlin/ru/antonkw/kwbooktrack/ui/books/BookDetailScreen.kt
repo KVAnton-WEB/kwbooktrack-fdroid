@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
@@ -54,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,8 +83,6 @@ import ru.antonkw.kwbooktrack.data.time.toDayDate
 import ru.antonkw.kwbooktrack.data.time.toDayMs
 import ru.antonkw.kwbooktrack.data.time.toLocalDateTime
 import ru.antonkw.kwbooktrack.data.time.toLocalDay
-import ru.antonkw.kwbooktrack.data.time.toDayDate
-import ru.antonkw.kwbooktrack.data.time.toLocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import ru.antonkw.kwbooktrack.ui.common.CoverImage
@@ -263,14 +263,24 @@ fun BookDetailScreen(
                                     CopyableText(meta, style = MaterialTheme.typography.bodySmall)
                                 }
                                 // «Одолжено» — галочка прямо на карточке: отдать
-                                // книгу или вернуть её — без редактора.
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(
-                                        checked = book.isLent,
-                                        onCheckedChange = { lent ->
+                                // книгу или вернуть её — без редактора. Переключает
+                                // вся строка (toggleable), а не только квадрат: иначе
+                                // подпись «Одолжено» выглядит некликабельной, а
+                                // скринридер не знает, что это флажок.
+                                Row(
+                                    modifier = Modifier.toggleable(
+                                        value = book.isLent,
+                                        role = Role.Checkbox,
+                                        onValueChange = { lent ->
                                             scope.launch { viewModel.setLent(lent) }
                                         },
-                                    )
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    // onCheckedChange = null: переключает строка
+                                    // целиком, иначе тап по квадрату сработал бы
+                                    // дважды.
+                                    Checkbox(checked = book.isLent, onCheckedChange = null)
                                     Text(
                                         text = stringResource(R.string.field_is_lent),
                                         style = MaterialTheme.typography.bodyMedium,

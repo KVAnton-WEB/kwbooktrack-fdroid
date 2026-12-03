@@ -66,7 +66,6 @@
     <string name="action_edit">Редактировать</string>
     <string name="action_close">Закрыть</string>
     <string name="action_rate">Оценить</string>
-    <string name="dialog_rate_title">Оцените книгу</string>
     <string name="label_purchased_on">Куплено: %1$s</string>
     <string name="label_purchased">Куплено</string>
     <string name="label_finished_on">Прочитано: %1$s</string>
@@ -137,10 +136,11 @@
     <string name="pages_remaining">Осталось %1$d стр.</string>
     <string name="label_current_page">Текущая страница</string>
     <string name="action_log_session">Записать</string>
-    <string name="action_i_finished">Я прочитал</string>
     <string name="action_mark_read">Отметить прочитанным</string>
     <string name="action_add_finish_date">Добавить дату прочтения</string>
     <string name="cd_set_rating">Поставить оценку %1$d из 5</string>
+    <string name="cd_rating_current">Оценка: %1$d из 5</string>
+    <string name="cd_rating_clear">Снять оценку</string>
     <string name="cd_save_current_page">Сохранить текущую страницу</string>
     <string name="error_page_exceeds_total">Страниц в книге: %1$d</string>
     <string name="action_mark_finished">Завершить</string>
