@@ -281,6 +281,39 @@ class LibraryViewModelTest {
         assertThat(loaded.titles()).containsExactly("Фильм")
     }
 
+    @Test
+    fun lentFilterKeepsOnlyLentBooks() = runTest(dispatcher) {
+        repository.insert(purchased("Одолжена в марте", LocalDate.of(2026, 3, 1)).copy(isLent = true))
+        repository.insert(purchased("Дома", LocalDate.of(2026, 3, 2)))
+        repository.insert(
+            BookEntity(title = "Одолжена без дат", author = "A", isLent = true, createdAt = 0L, updatedAt = 0L),
+        )
+        val viewModel = viewModel()
+        viewModel.setBookFilter(BookFilterType.LENT)
+        val loaded = viewModel.uiState.first {
+            it is LibraryUiState.Loaded && it.filter.bookType == BookFilterType.LENT
+        } as LibraryUiState.Loaded
+        // «Всё время»: книга без дат тоже видна — как под фильтром «Все».
+        assertThat(loaded.titles()).containsExactly("Одолжена в марте", "Одолжена без дат")
+    }
+
+    @Test
+    fun lentFilterRespectsPeriod() = runTest(dispatcher) {
+        repository.insert(purchased("Одолжена в марте", LocalDate.of(2026, 3, 1)).copy(isLent = true))
+        repository.insert(purchased("Одолжена в 2025", LocalDate.of(2025, 3, 1)).copy(isLent = true))
+        repository.insert(
+            BookEntity(title = "Одолжена без дат", author = "A", isLent = true, createdAt = 0L, updatedAt = 0L),
+        )
+        val viewModel = viewModel()
+        viewModel.setBookFilter(BookFilterType.LENT)
+        viewModel.setPeriod(PeriodOption.year(2026))
+        val loaded = viewModel.uiState.first {
+            it is LibraryUiState.Loaded && it.filter.period.wholeYear
+        } as LibraryUiState.Loaded
+        // Период сужает как «Все»: без дат в год не попасть.
+        assertThat(loaded.titles()).containsExactly("Одолжена в марте")
+    }
+
     /** Названия записей списка — книги и фильмы вместе. */
     private fun LibraryUiState.Loaded.titles(): List<String> = items.map {
         when (it) {

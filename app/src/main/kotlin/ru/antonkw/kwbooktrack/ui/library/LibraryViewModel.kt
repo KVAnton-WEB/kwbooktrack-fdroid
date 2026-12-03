@@ -48,6 +48,8 @@ enum class BookFilterType(@StringRes val labelRes: Int) {
     READING(R.string.filter_reading),
     FINISHED(R.string.filter_finished),
     PURCHASED(R.string.filter_purchased),
+    /** Одолжены другим — период сужает по любой дате книги, как «Все». */
+    LENT(R.string.field_is_lent),
 }
 
 /**
@@ -213,6 +215,10 @@ class LibraryViewModel @Inject constructor(
                     book.status == BookStatus.READING &&
                         filters.period.matchesAny(book.startedAt, book.purchaseDate)
                 BookFilterType.PURCHASED -> filters.period.matches(book.purchaseDate)
+                BookFilterType.LENT ->
+                    book.isLent && filters.period.matchesAny(
+                        *readDates(book, extraDates).plus(book.startedAt).plus(book.purchaseDate).toTypedArray(),
+                    )
             }
         }
 
