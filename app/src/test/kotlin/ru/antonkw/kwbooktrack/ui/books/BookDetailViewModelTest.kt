@@ -30,6 +30,8 @@ import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
 import ru.antonkw.kwbooktrack.data.repository.SessionRepository
 import ru.antonkw.kwbooktrack.data.repository.TagRepository
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
+import ru.antonkw.kwbooktrack.data.time.toDayMs
+import java.time.LocalDate
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -140,26 +142,63 @@ class BookDetailViewModelTest {
     }
 
     @Test
-    fun markFinishedSetsFinishedAt() = runBlocking {
+    fun addFinishDateSetsFinishedAt() = runBlocking {
         val bookId = bookRepository.insert(sampleBook("Dune", pageCount = 500))
 
-        val viewModel = BookDetailViewModel(
-            androidx.lifecycle.SavedStateHandle(mapOf("bookId" to bookId)),
-            bookRepository,
-            sessionRepository,
-            noteRepository,
-            photoRepository,
-            tagRepository,
-            mediaDates,
-            db,
-        )
-        TestViewModels.track(viewModel)
-        viewModel.markFinished(rating = 5)
+        val viewModel = viewModelForBook(bookId)
+        // Оценка ставится ДО добавления даты: так проверка видит, что запись
+        // даты не затирает оценку.
+        viewModel.setRating(5)
+        viewModel.addFinishDate(LocalDate.now().toDayMs())
 
         val updated = bookRepository.findById(bookId)!!
         assertThat(updated.status).isEqualTo(BookStatus.FINISHED)
         assertThat(updated.finishedAt).isNotNull()
         assertThat(updated.rating).isEqualTo(5)
+    }
+
+    @Test
+    fun setRatingSetsAndClearsRatingWithoutStatusChange() = runBlocking {
+        val bookId = bookRepository.insert(sampleBook("Dune", pageCount = 500))
+        val vm = viewModelForBook(bookId)
+
+        vm.setRating(4)
+        assertThat(bookRepository.findById(bookId)!!.rating).isEqualTo(4)
+
+        vm.setRating(null)
+        assertThat(bookRepository.findById(bookId)!!.rating).isNull()
+        // Статус не меняется: оценить можно и книгу, которую читаешь.
+        assertThat(bookRepository.findById(bookId)!!.status).isEqualTo(BookStatus.WISHLIST)
+    }
+
+    @Test
+    fun setLentTogglesFlagWithoutStatusChange() = runBlocking {
+        val bookId = bookRepository.insert(sampleBook("Dune", pageCount = 500))
+        val vm = viewModelForBook(bookId)
+
+        vm.setLent(true)
+        assertThat(bookRepository.findById(bookId)!!.isLent).isTrue()
+
+        vm.setLent(false)
+        assertThat(bookRepository.findById(bookId)!!.isLent).isFalse()
+        assertThat(bookRepository.findById(bookId)!!.status).isEqualTo(BookStatus.WISHLIST)
+    }
+
+    @Test
+    fun addFinishDateMarksBookFinishedAndKeepsEarliestDate() = runBlocking {
+        val january = LocalDate.of(2023, 2, 1).toDayMs()
+        val march = LocalDate.of(2023, 3, 5).toDayMs()
+        val bookId = bookRepository.insert(sampleBook("Dune", pageCount = 500))
+        mediaDates.replaceFor(bookId, MediaType.BOOKS, listOf(january))
+        val vm = viewModelForBook(bookId)
+
+        vm.addFinishDate(march)
+
+        val book = bookRepository.findById(bookId)!!
+        assertThat(book.status).isEqualTo(BookStatus.FINISHED)
+        // Основная дата — самая ранняя, январская не пропала.
+        assertThat(book.finishedAt).isEqualTo(january)
+        assertThat(mediaDates.getFor(bookId, MediaType.BOOKS)).contains(march)
     }
 
     @Test

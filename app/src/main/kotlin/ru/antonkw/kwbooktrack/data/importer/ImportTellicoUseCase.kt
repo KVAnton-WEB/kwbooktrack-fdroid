@@ -65,6 +65,7 @@ class ImportTellicoUseCase @Inject constructor(
     suspend operator fun invoke(
         records: List<TellicoRecord>,
         options: ImportTellicoOptions = ImportTellicoOptions(),
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): ImportTellicoResult {
         val assets = ImportAssets(options.assetRoot, options.coverOutputDir)
         var imported = 0
@@ -74,51 +75,58 @@ class ImportTellicoUseCase @Inject constructor(
         var notesImported = 0
         var coversReferenced = 0
         val errors = mutableListOf<Throwable>()
+        var done = 0
         for (record in records) {
-            val isMovie = record.collectionType == TellicoFields.COLLECTION_MOVIES
-            val coverPath: String?
-            val stats: ApplyStats
-            if (isMovie) {
-                val snapshot = movieMapper.map(record)
-                if (snapshot == null) {
-                    skipped++
-                    continue
+            // finally, а не вызов в конце итерации: пропущенная запись (continue)
+            // тоже должна двигать счётчик.
+            try {
+                val isMovie = record.collectionType == TellicoFields.COLLECTION_MOVIES
+                val coverPath: String?
+                val stats: ApplyStats
+                if (isMovie) {
+                    val snapshot = movieMapper.map(record)
+                    if (snapshot == null) {
+                        skipped++
+                        continue
+                    }
+                    coverPath = snapshot.movie.coverPath
+                    try {
+                        // Файловый I/O апплиера — не на потоке вызывающего.
+                        stats = withContext(Dispatchers.IO) { applier.apply(snapshot, assets) }
+                        imported++
+                        movies++
+                    } catch (e: CancellationException) {
+                        // Отмена импорта — не ошибка записи: пробрасываем дальше.
+                        throw e
+                    } catch (e: Exception) {
+                        errors += e
+                        skipped++
+                        continue
+                    }
+                } else {
+                    val snapshot = mapper.map(record)
+                    if (snapshot == null) {
+                        skipped++
+                        continue
+                    }
+                    coverPath = snapshot.book.coverPath
+                    try {
+                        stats = withContext(Dispatchers.IO) { applier.apply(snapshot, assets) }
+                        imported++
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        errors += e
+                        skipped++
+                        continue
+                    }
                 }
-                coverPath = snapshot.movie.coverPath
-                try {
-                    // Файловый I/O апплиера — не на потоке вызывающего.
-                    stats = withContext(Dispatchers.IO) { applier.apply(snapshot, assets) }
-                    imported++
-                    movies++
-                } catch (e: CancellationException) {
-                    // Отмена импорта — не ошибка записи: пробрасываем дальше.
-                    throw e
-                } catch (e: Exception) {
-                    errors += e
-                    skipped++
-                    continue
-                }
-            } else {
-                val snapshot = mapper.map(record)
-                if (snapshot == null) {
-                    skipped++
-                    continue
-                }
-                coverPath = snapshot.book.coverPath
-                try {
-                    stats = withContext(Dispatchers.IO) { applier.apply(snapshot, assets) }
-                    imported++
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    errors += e
-                    skipped++
-                    continue
-                }
+                if (!coverPath.isNullOrBlank()) coversReferenced++
+                coversCopied += stats.covers
+                notesImported += stats.notes + stats.sessions + stats.tags + stats.photos
+            } finally {
+                onProgress(++done, records.size)
             }
-            if (!coverPath.isNullOrBlank()) coversReferenced++
-            coversCopied += stats.covers
-            notesImported += stats.notes + stats.sessions + stats.tags + stats.photos
         }
         return ImportTellicoResult(
             total = records.size,

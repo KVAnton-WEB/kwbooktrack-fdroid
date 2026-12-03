@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
@@ -23,13 +24,14 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatQuote
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -42,6 +44,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,11 +64,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ru.antonkw.kwbooktrack.R
-import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.db.entity.ReadingSessionEntity
 import ru.antonkw.kwbooktrack.ui.common.ExtraFieldsSection
+import ru.antonkw.kwbooktrack.ui.common.CopyableText
+import ru.antonkw.kwbooktrack.ui.common.RatingStars
 import ru.antonkw.kwbooktrack.ui.common.PhotoGalleryDialog
 import ru.antonkw.kwbooktrack.ui.common.PhotoSource
 import ru.antonkw.kwbooktrack.ui.common.labelRes
@@ -72,11 +77,12 @@ import ru.antonkw.kwbooktrack.ui.common.rememberScrollbarController
 import ru.antonkw.kwbooktrack.ui.common.scrollbarGestures
 import ru.antonkw.kwbooktrack.ui.common.seriesLabel
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import ru.antonkw.kwbooktrack.data.time.toDayDate
+import ru.antonkw.kwbooktrack.data.time.toDayMs
 import ru.antonkw.kwbooktrack.data.time.toLocalDateTime
 import ru.antonkw.kwbooktrack.data.time.toLocalDay
-import ru.antonkw.kwbooktrack.data.time.toDayDate
-import ru.antonkw.kwbooktrack.data.time.toLocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import ru.antonkw.kwbooktrack.ui.common.CoverImage
@@ -101,10 +107,9 @@ fun BookDetailScreen(
     var pageInput by remember { mutableStateOf("") }
     var notesQuery by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    var showFinishDialog by remember { mutableStateOf(false) }
+    var showFinishDatePicker by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
     var showCoverViewer by remember { mutableStateOf(false) }
-    var tempRating by remember { mutableStateOf(0) }
     val book = state.book
 
     androidx.compose.runtime.LaunchedEffect(deleted) {
@@ -136,6 +141,36 @@ fun BookDetailScreen(
             dates = state.dates,
             onDismiss = { showInfoDialog = false },
         )
+    }
+
+    if (showFinishDatePicker) {
+        val pickerState = rememberDatePickerState(
+            // Сегодняшняя дата по умолчанию — чаще всего «прочитал сегодня».
+            initialSelectedDateMillis = LocalDate.now()
+                .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showFinishDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { millis ->
+                        scope.launch {
+                            viewModel.addFinishDate(
+                                Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toDayMs(),
+                            )
+                        }
+                    }
+                    showFinishDatePicker = false
+                }) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFinishDatePicker = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
     }
 
     Scaffold(
@@ -216,24 +251,23 @@ fun BookDetailScreen(
                                 } else null,
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(book.title, style = MaterialTheme.typography.headlineSmall)
-                                Text(book.author, style = MaterialTheme.typography.bodyMedium)
+                                CopyableText(book.title, style = MaterialTheme.typography.headlineSmall)
+                                CopyableText(book.author, style = MaterialTheme.typography.bodyMedium)
                                 val meta = listOfNotNull(
                                     book.year?.toString(),
                                     book.publisher,
                                     book.genre,
                                     stringResource(book.status.labelRes),
-                                    book.rating?.let { "★".repeat(it) },
                                 ).joinToString(" · ")
                                 if (meta.isNotEmpty()) {
-                                    Text(meta, style = MaterialTheme.typography.bodySmall)
+                                    CopyableText(meta, style = MaterialTheme.typography.bodySmall)
                                 }
                                 val purchaseInfo = listOfNotNull(
                                     book.purchaseDate?.let { formatDate(it) }?.let { stringResource(R.string.label_purchased_on, it) },
                                     book.purchasePrice?.let { stringResource(R.string.price_value, it) },
                                 )
                                 if (purchaseInfo.isNotEmpty()) {
-                                    Text(
+                                    CopyableText(
                                         text = purchaseInfo.joinToString(" · "),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -241,12 +275,70 @@ fun BookDetailScreen(
                                 }
                                 // Все даты прочтения — по возрастанию.
                                 state.dates.forEach { ts ->
-                                    Text(
+                                    CopyableText(
                                         text = stringResource(R.string.label_finished_on, formatDate(ts)),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                 }
+                            }
+                        }
+                        // Дата прочтения — в этом же первом блоке: как у фильма,
+                        // где дата просмотра тоже живёт рядом с оценкой.
+                        // Без дат подпись «отметить прочитанным», с датами —
+                        // «добавить дату» (перечитывание).
+                        OutlinedButton(
+                            onClick = { showFinishDatePicker = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (state.dates.isEmpty()) R.string.action_mark_read
+                                    else R.string.action_add_finish_date,
+                                ),
+                            )
+                        }
+                        // Оценка и «Одолжено» — в одну строку: звёзды слева,
+                        // галочка справа. Галочка переключает вся строка
+                        // (toggleable), а не только квадрат: иначе подпись
+                        // «Одолжено» выглядит некликабельной, а скринридер не
+                        // знает, что это флажок.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RatingStars(
+                                rating = book.rating,
+                                onRate = { value ->
+                                    scope.launch { viewModel.setRating(value.takeIf { it > 0 }) }
+                                },
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Row(
+                                modifier = Modifier.toggleable(
+                                    value = book.isLent,
+                                    role = Role.Checkbox,
+                                    onValueChange = { lent ->
+                                        scope.launch { viewModel.setLent(lent) }
+                                    },
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                // onCheckedChange = null: переключает строка
+                                // целиком, иначе тап по квадрату сработал бы
+                                // дважды.
+                                Checkbox(checked = book.isLent, onCheckedChange = null)
+                                Text(
+                                    text = stringResource(R.string.field_is_lent),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    // Отступ от квадрата: без него подпись липнет
+                                    // к галочке.
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
                             }
                         }
                     }
@@ -358,62 +450,6 @@ fun BookDetailScreen(
                                 .fillMaxWidth()
                                 .padding(top = 12.dp),
                         )
-                        if (book.status != BookStatus.FINISHED) {
-                            OutlinedButton(
-                                onClick = {
-                                    tempRating = book.rating ?: 0
-                                    showFinishDialog = true
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp),
-                            ) { Text(stringResource(R.string.action_i_finished)) }
-                            if (showFinishDialog) {
-                                AlertDialog(
-                                    onDismissRequest = { showFinishDialog = false },
-                                    title = { Text(stringResource(R.string.dialog_rate_title)) },
-                                    text = {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.Center,
-                                        ) {
-                                            (1..5).forEach { star ->
-                                                IconButton(onClick = {
-                                                    tempRating = if (tempRating == star) 0 else star
-                                                }) {
-                                                    if (tempRating >= star) {
-                                                        Icon(
-                                                            Icons.Filled.Star,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.tertiary,
-                                                        )
-                                                    } else {
-                                                        Icon(
-                                                            Icons.Outlined.Star,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.outline,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    },
-                                    confirmButton = {
-                                        TextButton(onClick = {
-                                            showFinishDialog = false
-                                            scope.launch {
-                                                viewModel.markFinished(tempRating.takeIf { it > 0 })
-                                            }
-                                        }) { Text(stringResource(R.string.action_save)) }
-                                    },
-                                    dismissButton = {
-                                        TextButton(onClick = { showFinishDialog = false }) {
-                                            Text(stringResource(R.string.action_cancel))
-                                        }
-                                    },
-                                )
-                            }
-                        }
                     }
                 }
             }

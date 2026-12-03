@@ -33,6 +33,7 @@ class ImportTellicoZipUseCase @Inject constructor(
         file: File,
         format: ImportFormat,
         outputDir: File,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): ImportTellicoResult {
         if (!file.exists()) {
             // Не «успешный» импорт в пустоту: UI должен показать ошибку.
@@ -61,6 +62,7 @@ class ImportTellicoZipUseCase @Inject constructor(
                     assetRoot = prepared.root,
                     coverOutputDir = outputDir,
                 ),
+                onProgress,
             )
         } finally {
             StagingDirs.release(staging)

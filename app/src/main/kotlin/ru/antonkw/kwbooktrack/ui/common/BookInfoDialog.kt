@@ -161,7 +161,12 @@ private fun boolLabel(value: Boolean): String = if (value) "✓" else "—"
 
 private fun formatDate(epochMs: Long): String = epochMs.toDayDate().toString()
 
-internal fun copyToClipboard(context: Context, value: String, @androidx.annotation.StringRes labelRes: Int) {
+internal fun copyToClipboard(
+    context: Context,
+    value: String,
+    @androidx.annotation.StringRes labelRes: Int,
+    @androidx.annotation.StringRes toastRes: Int = R.string.book_info_copied,
+) {
     val label = context.getString(labelRes)
     val clip = ClipData.newPlainText(label, value)
     context.getSystemService(Context.CLIPBOARD_SERVICE)?.let { service ->
@@ -169,7 +174,7 @@ internal fun copyToClipboard(context: Context, value: String, @androidx.annotati
     }
     Toast.makeText(
         context,
-        context.getString(R.string.book_info_copied, value),
+        context.getString(toastRes, value),
         Toast.LENGTH_SHORT,
     ).show()
 }

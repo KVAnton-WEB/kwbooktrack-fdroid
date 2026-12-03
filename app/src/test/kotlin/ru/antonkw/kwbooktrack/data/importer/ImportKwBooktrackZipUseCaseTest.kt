@@ -347,6 +347,15 @@ class ImportKwBooktrackZipUseCaseTest {
     }
 
     @Test
+    fun importReportsProgressForEveryRow() {
+        runBlocking {
+            val seen = mutableListOf<Pair<Int, Int>>()
+            importer(backupZip(), outputDir) { done, total -> seen += done to total }
+            assertThat(seen).containsExactly(1 to 1)
+        }
+    }
+
+    @Test
     fun importTwice_doesNotDuplicateAnything() {        runBlocking {
             val zip = backupZip()
 

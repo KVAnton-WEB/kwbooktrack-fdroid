@@ -32,6 +32,8 @@ data class NoteEditorState(
     val saved: Boolean = false,
     /** Сколько приложенных фото не удалось сохранить при последнем сохранении. */
     val failedPhotos: Int = 0,
+    /** Поле «Страница» — только для книг: у фильма страниц нет. */
+    val showPage: Boolean = true,
 ) {
     val totalPhotos: Int get() = (existingPhotos.size - photoIdsToDelete.size) + pendingPhotos.size
 
@@ -67,7 +69,7 @@ class NoteEditorViewModel @Inject constructor(
     private val _loadedKind = MutableStateFlow<NoteKind?>(null)
     val loadedKind: StateFlow<NoteKind?> = _loadedKind.asStateFlow()
 
-    private val _state = MutableStateFlow(NoteEditorState())
+    private val _state = MutableStateFlow(NoteEditorState(showPage = mediaType != MediaType.MOVIES))
     val state: StateFlow<NoteEditorState> = _state.asStateFlow()
 
     init {
@@ -85,6 +87,7 @@ class NoteEditorViewModel @Inject constructor(
                     body = note?.bodyMd.orEmpty(),
                     existingPhotos = photos,
                     loaded = true,
+                    showPage = (note?.mediaType ?: mediaType) != MediaType.MOVIES,
                 )
             }
         } else {
@@ -135,7 +138,7 @@ class NoteEditorViewModel @Inject constructor(
                 id = if (noteId > 0L) noteId else 0L,
                 mediaId = mediaId,
                 mediaType = mediaType,
-                page = s.pageText.toIntOrNull(),
+                page = if (s.showPage) s.pageText.toIntOrNull() else null,
                 bodyMd = s.body,
                 kind = effectiveKind,
                 createdAt = if (noteId > 0L) {

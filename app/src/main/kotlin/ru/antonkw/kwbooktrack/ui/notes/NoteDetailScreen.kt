@@ -243,7 +243,9 @@ fun NoteDetailScreen(
                     val loaded = state as? NoteDetailUiState.Loaded
                     if (loaded != null) {
                         val title = loaded.titleOrFallback()
-                        val pageLine = loaded.note.page?.let { stringResource(R.string.note_page_label, it) }
+                        val pageLine = loaded.note.page
+                            ?.takeIf { loaded.note.mediaType == MediaType.BOOKS }
+                            ?.let { stringResource(R.string.note_page_label, it) }
                         IconButton(onClick = {
                             clipboard.setText(AnnotatedString(loaded.note.bodyMd))
                             scope.launch { snackbarHostState.showSnackbar(copiedMessage) }
@@ -364,8 +366,10 @@ private fun NoteDetailContent(state: NoteDetailUiState.Loaded, onOpenMedia: (Med
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            state.note.page?.let {
-                Text(stringResource(R.string.note_page_label, it), style = MaterialTheme.typography.labelLarge)
+            if (state.note.mediaType == MediaType.BOOKS) {
+                state.note.page?.let {
+                    Text(stringResource(R.string.note_page_label, it), style = MaterialTheme.typography.labelLarge)
+                }
             }
             // Rendered Markdown body — replaces the previous plain Text so
             // headings/lists/links show up properly. Editor screen still shows

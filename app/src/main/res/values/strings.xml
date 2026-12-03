@@ -64,8 +64,8 @@
     <string name="note_copied">Скопировано</string>
     <string name="action_apply">Применить</string>
     <string name="action_edit">Редактировать</string>
+    <string name="action_close">Закрыть</string>
     <string name="action_rate">Оценить</string>
-    <string name="dialog_rate_title">Оцените книгу</string>
     <string name="label_purchased_on">Куплено: %1$s</string>
     <string name="label_purchased">Куплено</string>
     <string name="label_finished_on">Прочитано: %1$s</string>
@@ -136,7 +136,11 @@
     <string name="pages_remaining">Осталось %1$d стр.</string>
     <string name="label_current_page">Текущая страница</string>
     <string name="action_log_session">Записать</string>
-    <string name="action_i_finished">Я прочитал</string>
+    <string name="action_mark_read">Отметить прочитанным</string>
+    <string name="action_add_finish_date">Добавить дату прочтения</string>
+    <string name="cd_set_rating">Поставить оценку %1$d из 5</string>
+    <string name="cd_rating_current">Оценка: %1$d из 5</string>
+    <string name="cd_rating_clear">Снять оценку</string>
     <string name="cd_save_current_page">Сохранить текущую страницу</string>
     <string name="error_page_exceeds_total">Страниц в книге: %1$d</string>
     <string name="action_mark_finished">Завершить</string>
@@ -288,6 +292,7 @@
     <string name="calendar_prev_month">Предыдущий месяц</string>
     <string name="calendar_next_month">Следующий месяц</string>
     <string name="calendar_today">К текущему</string>
+    <string name="calendar_today_hint">Вернуться к текущему дню</string>
     <string name="calendar_mode_pages">Страницы</string>
 
     <!-- Weekdays -->
@@ -364,6 +369,7 @@
     <string name="tellico_import_pick_file">Выбрать файл</string>
     <string name="tellico_import_run">Запустить импорт</string>
     <string name="tellico_import_running">Идёт импорт…</string>
+    <string name="tellico_import_progress">%1$d из %2$d</string>
     <string name="tellico_import_movies_format">Фильмов: %1$d</string>
     <string name="tellico_import_result_format">Импортировано: %1$d, пропущено: %2$d</string>
     <string name="tellico_import_covers_format">Обложек скопировано: %1$d</string>

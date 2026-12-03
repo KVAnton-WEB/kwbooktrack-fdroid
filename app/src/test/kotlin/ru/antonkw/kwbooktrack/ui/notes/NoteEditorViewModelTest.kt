@@ -60,10 +60,11 @@ class NoteEditorViewModelTest {
     private fun newVm(
         bookId: Long = 1L,
         noteId: Long = 0L,
+        mediaType: MediaType = MediaType.BOOKS,
         photoRepository: PhotoRepository = this.photoRepository,
     ) = NoteEditorViewModel(
         androidx.lifecycle.SavedStateHandle(
-            mapOf("mediaId" to bookId, "noteId" to noteId).filterValues { it != 0L || it == bookId },
+            mapOf("mediaId" to bookId, "noteId" to noteId, "mediaType" to mediaType.name),
         ),
         noteRepository,
         photoRepository,
@@ -307,5 +308,56 @@ class NoteEditorViewModelTest {
 
         vm.unmarkExistingPhotoForDeletion(99L)
         assertThat(vm.state.value.photoIdsToDelete).isEmpty()
+    }
+
+    @Test
+    fun movieNoteHasNoPageAndSavesWithoutPage() = runTest(dispatcher) {
+        val vm = newVm(bookId = 7L, mediaType = MediaType.MOVIES)
+        assertThat(vm.state.value.showPage).isFalse()
+        vm.setPage("42")
+        vm.setBody("отзыв")
+        vm.save()
+        vm.state.first { it.saved }
+
+        val note = db.noteDao().observeAll().first().single()
+        assertThat(note.page).isNull()
+        assertThat(note.mediaType).isEqualTo(MediaType.MOVIES)
+    }
+
+    @Test
+    fun bookNoteStillSavesPage() = runTest(dispatcher) {
+        val bookId = insertBook()
+        val vm = newVm(bookId)
+        assertThat(vm.state.value.showPage).isTrue()
+        vm.setPage("42")
+        vm.setBody("текст")
+        vm.save()
+        vm.state.first { it.saved }
+
+        assertThat(db.noteDao().observeAll().first().single().page).isEqualTo(42)
+    }
+
+    @Test
+    fun editingOldMovieNoteClearsPageOnSave() = runTest(dispatcher) {
+        // Заметка фильма, сохранённая старой версией со страницей: страница
+        // больше не показывается и стирается при сохранении.
+        val noteId = noteRepository.insert(
+            NoteEntity(
+                mediaId = 7L, mediaType = MediaType.MOVIES, page = 10,
+                bodyMd = "старое", kind = NoteKind.NOTE, createdAt = 0L, updatedAt = 0L,
+            ),
+        )
+        val vm = NoteEditorViewModel(
+            androidx.lifecycle.SavedStateHandle(mapOf("noteId" to noteId)),
+            noteRepository,
+            photoRepository,
+            ApplicationProvider.getApplicationContext(),
+        )
+        vm.state.first { it.loaded }
+        assertThat(vm.state.value.showPage).isFalse()
+        vm.save()
+        vm.state.first { it.saved }
+
+        assertThat(noteRepository.findById(noteId)!!.page).isNull()
     }
 }

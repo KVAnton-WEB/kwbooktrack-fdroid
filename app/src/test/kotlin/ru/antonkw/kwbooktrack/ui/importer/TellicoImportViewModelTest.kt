@@ -8,8 +8,11 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -186,6 +189,37 @@ class TellicoImportViewModelTest {
         assertThat(state.result).isNotNull()
         assertThat(state.result!!.imported).isEqualTo(1)
         assertThat(db.bookDao().observeAll().first().single().title).isEqualTo("Дюна")
+    }
+
+    @Test
+    fun progressIsClearedWhenImportFinishes() = runTest(dispatcher) {
+        val file = zip("books.tc", "tellico.xml" to TELLICO_XML)
+        // StateFlow склеивает быстрые эмиссии, поэтому подписчик — на
+        // UnconfinedTestDispatcher: он успевает за каждой, и «прогресс был»
+        // проверяется на самом деле, а не подразумевается.
+        val seen = mutableListOf<ImportUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.toList(seen) }
+
+        vm.importFromUri(Uri.fromFile(file))
+        val state = vm.state.first { !it.inProgress }
+
+        assertThat(seen.mapNotNull { it.progress }).containsExactly(ImportProgress(1, 1))
+        assertThat(state.result).isNotNull()
+        assertThat(state.progress).isNull()
+    }
+
+    @Test
+    fun emptyBackupArchiveLandsOnEmptyErrorWithoutProgress() = runTest(dispatcher) {
+        // В архиве только заголовок CSV: записей ноль — это ошибка «файл пуст»,
+        // а не «импортировано 0 из 0» и не деление на ноль в индикаторе.
+        val file = zip("backup.zip", "manifest.json" to MANIFEST, "books.csv" to "id;title;author\n")
+
+        vm.importFromUri(Uri.fromFile(file))
+        val state = vm.state.first { !it.inProgress }
+
+        assertThat(state.error).isNotNull()
+        assertThat(state.result).isNull()
+        assertThat(state.progress).isNull()
     }
 
     @Test

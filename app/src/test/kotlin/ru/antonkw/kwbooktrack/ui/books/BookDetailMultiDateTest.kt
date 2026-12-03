@@ -96,7 +96,7 @@ class BookDetailMultiDateTest {
         )
 
         val vm = viewModelFor(id)
-        vm.markFinished(null)
+        vm.addFinishDate(LocalDate.now().toDayMs())
         advanceUntilIdle()
 
         val book = bookRepository.findById(id)!!
@@ -123,10 +123,56 @@ class BookDetailMultiDateTest {
         mediaDates.replaceFor(id, MediaType.BOOKS, listOf(march))
 
         val vm = viewModelFor(id)
-        vm.markFinished(null)
+        vm.addFinishDate(LocalDate.now().toDayMs())
         advanceUntilIdle()
 
         assertThat(mediaDates.getFor(id, MediaType.BOOKS)).contains(march)
+    }
+
+    @Test
+    fun addingEarlierDateMovesPrimaryAndKeepsTheOther() = runTest(dispatcher) {
+        // Книга прочитана в мае, а в мае добавили мартовскую дату: основной
+        // должна стать самая ранняя, майская — остаться дополнительной.
+        val may = LocalDate.of(2024, 5, 15).toDayMs()
+        val march = LocalDate.of(2024, 3, 10).toDayMs()
+        val id = bookRepository.insert(
+            BookEntity(
+                title = "Дюна",
+                author = "Герберт",
+                finishedAt = may,
+                createdAt = 1L,
+                updatedAt = 1L,
+            ),
+        )
+
+        val vm = viewModelFor(id)
+        vm.addFinishDate(march)
+        advanceUntilIdle()
+
+        assertThat(bookRepository.findById(id)!!.finishedAt).isEqualTo(march)
+        assertThat(mediaDates.getFor(id, MediaType.BOOKS)).containsExactly(may)
+    }
+
+    @Test
+    fun repeatedMarkingSameDayDoesNotDuplicate() = runTest(dispatcher) {
+        // Тот же день дважды: в календаре должна быть одна дата, а не две.
+        val day = LocalDate.of(2026, 11, 18).toDayMs()
+        val id = bookRepository.insert(
+            BookEntity(
+                title = "Дюна",
+                author = "Герберт",
+                finishedAt = day,
+                createdAt = 1L,
+                updatedAt = 1L,
+            ),
+        )
+
+        val vm = viewModelFor(id)
+        vm.addFinishDate(day)
+        advanceUntilIdle()
+
+        assertThat(bookRepository.findById(id)!!.finishedAt).isEqualTo(day)
+        assertThat(mediaDates.getFor(id, MediaType.BOOKS)).isEmpty()
     }
 
     private fun viewModelFor(bookId: Long): BookDetailViewModel {

@@ -58,7 +58,11 @@ class ImportKwBooktrackZipUseCase @Inject constructor(
      * @param zipFile архив бэкапа.
      * @param outputDir каталог файлов приложения (`filesDir`): туда кладутся обложки.
      */
-    suspend operator fun invoke(zipFile: File, outputDir: File): ImportTellicoResult {
+    suspend operator fun invoke(
+        zipFile: File,
+        outputDir: File,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): ImportTellicoResult {
         if (!zipFile.exists()) {
             return failure(IllegalStateException("файл не найден: ${zipFile.absolutePath}"))
         }
@@ -81,13 +85,15 @@ class ImportKwBooktrackZipUseCase @Inject constructor(
             var coversCopied = 0
             var notesImported = 0
             val errors = mutableListOf<Throwable>()
+            val total = prepared.rows.size + prepared.movieRows.size
+            var done = 0
             for (row in prepared.rows) {
-                val book = row.book
-                if (book == null) {
-                    skipped++
-                    continue
-                }
                 try {
+                    val book = row.book
+                    if (book == null) {
+                        skipped++
+                        continue
+                    }
                     val snapshot = snapshot(book, prepared.extras[row.id])
                     val stats = withContext(Dispatchers.IO) { applier.apply(snapshot, assets) }
                     imported++
@@ -99,16 +105,20 @@ class ImportKwBooktrackZipUseCase @Inject constructor(
                 } catch (e: Exception) {
                     errors += e
                     skipped++
+                } finally {
+                    // finally, а не вызов в конце итерации: пропущенная строка
+                    // (continue) тоже должна двигать счётчик.
+                    onProgress(++done, total)
                 }
             }
             // Фильмы — те же правила, только без сессий чтения.
             for (row in prepared.movieRows) {
-                val movie = row.movie
-                if (movie == null) {
-                    skipped++
-                    continue
-                }
                 try {
+                    val movie = row.movie
+                    if (movie == null) {
+                        skipped++
+                        continue
+                    }
                     val snapshot = movieSnapshot(movie, prepared.movieExtras[row.id])
                     val stats = withContext(Dispatchers.IO) { applier.apply(snapshot, assets) }
                     imported++
@@ -121,6 +131,8 @@ class ImportKwBooktrackZipUseCase @Inject constructor(
                 } catch (e: Exception) {
                     errors += e
                     skipped++
+                } finally {
+                    onProgress(++done, total)
                 }
             }
             return ImportTellicoResult(

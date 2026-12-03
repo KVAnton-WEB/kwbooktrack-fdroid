@@ -118,14 +118,17 @@ fun NoteEditorScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedTextField(
-                value = state.pageText,
-                onValueChange = viewModel::setPage,
-                label = { Text(stringResource(R.string.label_page_optional)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // У фильма страниц нет — поля ввода не показываем.
+            if (state.showPage) {
+                OutlinedTextField(
+                    value = state.pageText,
+                    onValueChange = viewModel::setPage,
+                    label = { Text(stringResource(R.string.label_page_optional)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             OutlinedTextField(
                 value = state.body,

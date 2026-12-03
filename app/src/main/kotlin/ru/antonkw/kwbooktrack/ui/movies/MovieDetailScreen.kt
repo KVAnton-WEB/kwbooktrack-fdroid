@@ -1,5 +1,7 @@
 package ru.antonkw.kwbooktrack.ui.movies
 
+import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,11 +61,13 @@ import ru.antonkw.kwbooktrack.data.time.toDayDate
 import ru.antonkw.kwbooktrack.data.time.toDayMs
 import ru.antonkw.kwbooktrack.data.time.toLocalDay
 import ru.antonkw.kwbooktrack.ui.common.CoverImage
+import ru.antonkw.kwbooktrack.ui.common.CopyableText
 import ru.antonkw.kwbooktrack.ui.common.ExtraFieldsSection
 import ru.antonkw.kwbooktrack.ui.common.formatDuration
 import ru.antonkw.kwbooktrack.ui.common.MarkdownText
 import ru.antonkw.kwbooktrack.ui.common.UrlText
 import ru.antonkw.kwbooktrack.ui.common.asUrl
+import ru.antonkw.kwbooktrack.ui.common.markdownPreview
 import ru.antonkw.kwbooktrack.ui.common.MediaTagsSection
 import ru.antonkw.kwbooktrack.ui.common.PhotoGalleryDialog
 import ru.antonkw.kwbooktrack.ui.common.PhotoSource
@@ -94,6 +99,9 @@ fun MovieDetailScreen(
     var showCoverViewer by remember { mutableStateOf(false) }
     var galleryIndex by remember { mutableStateOf(-1) }
     var showWatchPicker by remember { mutableStateOf(false) }
+    // Какая секция длинного текста открыта в поп-апе: сюжет, рецензия, комментарии.
+    var openSection by remember { mutableStateOf<MovieSection?>(null) }
+    val context = LocalContext.current
 
     // Навигацию зовём из эффекта, а не из тела композиции: popBackStack во
     // время композиции оставлял NavHost с пустым экраном — чёрный кадр без
@@ -188,12 +196,12 @@ fun MovieDetailScreen(
                     },
                 )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    CopyableText(
                         text = movie.title,
                         style = MaterialTheme.typography.titleLarge,
                     )
                     movie.originalTitle?.let {
-                        Text(
+                        CopyableText(
                             text = it,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -248,14 +256,15 @@ fun MovieDetailScreen(
 
             ExtraFieldsSection(movie.extraFields)
 
-            if (!movie.plot.isNullOrBlank()) {
-                Text(stringResource(R.string.movie_field_plot), style = MaterialTheme.typography.titleMedium)
-                MarkdownText(markdown = movie.plot)
+            val plot = movie.plot
+            if (!plot.isNullOrBlank()) {
+                MovieTextSection(R.string.movie_field_plot, plot) { openSection = MovieSection.PLOT }
             }
 
             if (review != null) {
-                Text(stringResource(R.string.movie_field_review), style = MaterialTheme.typography.titleMedium)
-                MarkdownText(markdown = review.bodyMd)
+                MovieTextSection(R.string.movie_field_review, review.bodyMd) {
+                    openSection = MovieSection.REVIEW
+                }
             } else {
                 // Рецензии ещё нет — показываем входную точку, чтобы не искать
                 // её в кнопке добавления заметки.
@@ -271,9 +280,11 @@ fun MovieDetailScreen(
                 }
             }
 
-            if (!movie.comments.isNullOrBlank()) {
-                Text(stringResource(R.string.movie_field_comments), style = MaterialTheme.typography.titleMedium)
-                MarkdownText(markdown = movie.comments)
+            val comments = movie.comments
+            if (!comments.isNullOrBlank()) {
+                MovieTextSection(R.string.movie_field_comments, comments) {
+                    openSection = MovieSection.COMMENTS
+                }
             }
 
             MediaTagsSection(
@@ -309,6 +320,56 @@ fun MovieDetailScreen(
             }
 
             Spacer(modifier = Modifier.height(96.dp))
+        }
+
+        val section = openSection
+        if (section != null) {
+            val body = when (section) {
+                MovieSection.PLOT -> movie.plot.orEmpty()
+                MovieSection.REVIEW -> review?.bodyMd.orEmpty()
+                MovieSection.COMMENTS -> movie.comments.orEmpty()
+            }
+            val titleRes = when (section) {
+                MovieSection.PLOT -> R.string.movie_field_plot
+                MovieSection.REVIEW -> R.string.movie_field_review
+                MovieSection.COMMENTS -> R.string.movie_field_comments
+            }
+            AlertDialog(
+                onDismissRequest = { openSection = null },
+                title = { Text(stringResource(titleRes)) },
+                text = {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        MarkdownText(markdown = body)
+                    }
+                },
+                confirmButton = {
+                    Row {
+                        TextButton(onClick = {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, movie.title)
+                                putExtra(Intent.EXTRA_TEXT, "${movie.title}\n\n$body")
+                            }
+                            context.startActivity(
+                                Intent.createChooser(send, context.getString(R.string.action_share)),
+                            )
+                        }) { Text(stringResource(R.string.action_share)) }
+                        TextButton(onClick = {
+                            openSection = null
+                            when (section) {
+                                // Рецензия правится в редакторе заметки, остальное — в редакторе фильма.
+                                MovieSection.REVIEW -> review?.let { onOpenNote(it.id) }
+                                else -> onEditMovie(movie.id)
+                            }
+                        }) { Text(stringResource(R.string.action_edit)) }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { openSection = null }) {
+                        Text(stringResource(R.string.action_close))
+                    }
+                },
+            )
         }
     }
 
@@ -380,7 +441,7 @@ private fun MovieFieldRows(labelRes: Int, values: List<String>) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         values.forEach {
-            Text(text = it, style = MaterialTheme.typography.bodyMedium)
+            CopyableText(text = it, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -400,7 +461,28 @@ private fun MovieFieldRow(labelRes: Int, value: String?) {
         if (url != null) {
             UrlText(url)
         } else {
-            Text(text = value, style = MaterialTheme.typography.bodyMedium)
+            CopyableText(text = value, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** Секции длинного текста карточки фильма — каждая открывается поп-апом. */
+private enum class MovieSection { PLOT, REVIEW, COMMENTS }
+
+/** Секция длинного текста: три строки превью, тап — полный текст в диалоге. */
+@Composable
+private fun MovieTextSection(@StringRes titleRes: Int, markdown: String, onOpen: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(stringResource(titleRes), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = markdownPreview(markdown),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }
