@@ -1,10 +1,8 @@
 package ru.antonkw.kwbooktrack.ui.common
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
@@ -25,9 +23,8 @@ import ru.antonkw.kwbooktrack.R
  * Оценка звёздами: тап по звезде ставит оценку, повторный тап по той же —
  * снимает её.
  *
- * Ряд тянется по краям (первая звезда вровень с началом текста, последняя — с
- * правым краем), а сами звёзды мелкие: в текстовой колонке карточки места
- * хватает только на пять компактных иконок.
+ * Звёзды мелкие и стоят в ряд слева: в шапке карточки рядом с ними ещё
+ * помещается галочка «Одолжено», а пять крупных кнопок не влезли бы.
  */
 @Composable
 fun RatingStars(
@@ -39,12 +36,7 @@ fun RatingStars(
     // Текущая оценка — отдельным описанием на ряду: иначе скринридер
     // объявляет пять одинаковых «звёздочек» и не говорит, сколько стоит книга.
     val currentLabel = stringResource(R.string.cd_rating_current, current)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = currentLabel },
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
+    Row(modifier = modifier.semantics { contentDescription = currentLabel }) {
         (1..5).forEach { star ->
             Box(
                 modifier = Modifier

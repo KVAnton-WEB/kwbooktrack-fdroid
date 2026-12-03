@@ -262,30 +262,6 @@ fun BookDetailScreen(
                                 if (meta.isNotEmpty()) {
                                     CopyableText(meta, style = MaterialTheme.typography.bodySmall)
                                 }
-                                // «Одолжено» — галочка прямо на карточке: отдать
-                                // книгу или вернуть её — без редактора. Переключает
-                                // вся строка (toggleable), а не только квадрат: иначе
-                                // подпись «Одолжено» выглядит некликабельной, а
-                                // скринридер не знает, что это флажок.
-                                Row(
-                                    modifier = Modifier.toggleable(
-                                        value = book.isLent,
-                                        role = Role.Checkbox,
-                                        onValueChange = { lent ->
-                                            scope.launch { viewModel.setLent(lent) }
-                                        },
-                                    ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    // onCheckedChange = null: переключает строка
-                                    // целиком, иначе тап по квадрату сработал бы
-                                    // дважды.
-                                    Checkbox(checked = book.isLent, onCheckedChange = null)
-                                    Text(
-                                        text = stringResource(R.string.field_is_lent),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                }
                                 val purchaseInfo = listOfNotNull(
                                     book.purchaseDate?.let { formatDate(it) }?.let { stringResource(R.string.label_purchased_on, it) },
                                     book.purchasePrice?.let { stringResource(R.string.price_value, it) },
@@ -324,15 +300,47 @@ fun BookDetailScreen(
                                 ),
                             )
                         }
-                        // Оценка — под кнопкой, в одну строку и вровень с
-                        // текстом: ряд смещён на ширину обложки.
-                        RatingStars(
-                            rating = book.rating,
-                            onRate = { value ->
-                                scope.launch { viewModel.setRating(value.takeIf { it > 0 }) }
-                            },
-                            modifier = Modifier.padding(start = TEXT_COLUMN_OFFSET, top = 12.dp),
-                        )
+                        // Оценка и «Одолжено» — в одну строку: звёзды слева,
+                        // галочка справа. Галочка переключает вся строка
+                        // (toggleable), а не только квадрат: иначе подпись
+                        // «Одолжено» выглядит некликабельной, а скринридер не
+                        // знает, что это флажок.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RatingStars(
+                                rating = book.rating,
+                                onRate = { value ->
+                                    scope.launch { viewModel.setRating(value.takeIf { it > 0 }) }
+                                },
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Row(
+                                modifier = Modifier.toggleable(
+                                    value = book.isLent,
+                                    role = Role.Checkbox,
+                                    onValueChange = { lent ->
+                                        scope.launch { viewModel.setLent(lent) }
+                                    },
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                // onCheckedChange = null: переключает строка
+                                // целиком, иначе тап по квадрату сработал бы
+                                // дважды.
+                                Checkbox(checked = book.isLent, onCheckedChange = null)
+                                Text(
+                                    text = stringResource(R.string.field_is_lent),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    // Отступ от квадрата: без него подпись липнет
+                                    // к галочке.
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -690,14 +698,6 @@ private fun SessionRow(session: ReadingSessionEntity, delta: Int?) {
 // cheap). DateTimeFormatter itself is immutable and documented as thread-safe.
 private val SESSION_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", Locale("ru"))
 private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale("ru"))
-
-/**
- * Отступ ряда оценки: текст в шапке начинается после обложки.
- *
- * 96 dp высоты обложки × 2/3 (ширина) + 4 dp её правый отступ + 12 dp
- * зазор между колонками.
- */
-private val TEXT_COLUMN_OFFSET = 80.dp
 
 /** Дата (прочитал, купил) — хранится в полнонь UTC. */
 private fun formatDate(epochMs: Long): String =
