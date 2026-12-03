@@ -138,6 +138,9 @@
     <string name="label_current_page">Текущая страница</string>
     <string name="action_log_session">Записать</string>
     <string name="action_i_finished">Я прочитал</string>
+    <string name="action_mark_read">Отметить прочитанным</string>
+    <string name="action_add_finish_date">Добавить дату прочтения</string>
+    <string name="cd_set_rating">Поставить оценку %1$d из 5</string>
     <string name="cd_save_current_page">Сохранить текущую страницу</string>
     <string name="error_page_exceeds_total">Страниц в книге: %1$d</string>
     <string name="action_mark_finished">Завершить</string>

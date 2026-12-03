@@ -23,13 +23,14 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatQuote
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,12 +62,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ru.antonkw.kwbooktrack.R
-import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.db.entity.ReadingSessionEntity
 import ru.antonkw.kwbooktrack.ui.common.ExtraFieldsSection
 import ru.antonkw.kwbooktrack.ui.common.CopyableText
+import ru.antonkw.kwbooktrack.ui.common.RatingStars
 import ru.antonkw.kwbooktrack.ui.common.PhotoGalleryDialog
 import ru.antonkw.kwbooktrack.ui.common.PhotoSource
 import ru.antonkw.kwbooktrack.ui.common.labelRes
@@ -73,7 +75,10 @@ import ru.antonkw.kwbooktrack.ui.common.rememberScrollbarController
 import ru.antonkw.kwbooktrack.ui.common.scrollbarGestures
 import ru.antonkw.kwbooktrack.ui.common.seriesLabel
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import ru.antonkw.kwbooktrack.data.time.toDayDate
+import ru.antonkw.kwbooktrack.data.time.toDayMs
 import ru.antonkw.kwbooktrack.data.time.toLocalDateTime
 import ru.antonkw.kwbooktrack.data.time.toLocalDay
 import ru.antonkw.kwbooktrack.data.time.toDayDate
@@ -102,6 +107,7 @@ fun BookDetailScreen(
     var pageInput by remember { mutableStateOf("") }
     var notesQuery by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showFinishDatePicker by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
     var showCoverViewer by remember { mutableStateOf(false) }
     val book = state.book
@@ -135,6 +141,36 @@ fun BookDetailScreen(
             dates = state.dates,
             onDismiss = { showInfoDialog = false },
         )
+    }
+
+    if (showFinishDatePicker) {
+        val pickerState = rememberDatePickerState(
+            // Сегодняшняя дата по умолчанию — чаще всего «прочитал сегодня».
+            initialSelectedDateMillis = LocalDate.now()
+                .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showFinishDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { millis ->
+                        scope.launch {
+                            viewModel.addFinishDate(
+                                Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toDayMs(),
+                            )
+                        }
+                    }
+                    showFinishDatePicker = false
+                }) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFinishDatePicker = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
     }
 
     Scaffold(
@@ -222,10 +258,23 @@ fun BookDetailScreen(
                                     book.publisher,
                                     book.genre,
                                     stringResource(book.status.labelRes),
-                                    book.rating?.let { "★".repeat(it) },
                                 ).joinToString(" · ")
                                 if (meta.isNotEmpty()) {
                                     CopyableText(meta, style = MaterialTheme.typography.bodySmall)
+                                }
+                                // «Одолжено» — галочка прямо на карточке: отдать
+                                // книгу или вернуть её — без редактора.
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = book.isLent,
+                                        onCheckedChange = { lent ->
+                                            scope.launch { viewModel.setLent(lent) }
+                                        },
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.field_is_lent),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
                                 }
                                 val purchaseInfo = listOfNotNull(
                                     book.purchaseDate?.let { formatDate(it) }?.let { stringResource(R.string.label_purchased_on, it) },
@@ -247,6 +296,11 @@ fun BookDetailScreen(
                                     )
                                 }
                             }
+                        }
+                        // Оценка — звёздами прямо на карточке: тап ставит
+                        // оценку, повторный тап по той же звезде снимает её.
+                        RatingStars(rating = book.rating) { value ->
+                            scope.launch { viewModel.setRating(value.takeIf { it > 0 }) }
                         }
                     }
                 }
@@ -357,6 +411,22 @@ fun BookDetailScreen(
                                 .fillMaxWidth()
                                 .padding(top = 12.dp),
                         )
+                        // Дата прочтения — как у фильма: диалог с датой.
+                        // Без дат подпись «отметить прочитанным», с датами —
+                        // «добавить дату» (перечитывание).
+                        OutlinedButton(
+                            onClick = { showFinishDatePicker = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (state.dates.isEmpty()) R.string.action_mark_read
+                                    else R.string.action_add_finish_date,
+                                ),
+                            )
+                        }
                     }
                 }
             }
