@@ -141,6 +141,10 @@ Minified release build with R8 and resource shrinking:
     ./gradlew assembleRelease
     # app/build/outputs/apk/release/app-release.apk (~4 MB instead of ~64)
 
+The local `assembleRelease` output uses the debug signing configuration. The APK published
+in GitHub Releases is aligned and re-signed outside Gradle with the project's upload key;
+do not use the local output as the published release artifact.
+
 Tests:
 
     ./gradlew test
