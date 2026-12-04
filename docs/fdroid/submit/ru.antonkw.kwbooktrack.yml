@@ -6,7 +6,7 @@ AuthorName: KVAnton-WEB
 AuthorEmail: KVAnton.WEB@yandex.ru
 SourceCode: https://github.com/KVAnton-WEB/kwbooktrack-fdroid
 IssueTracker: https://github.com/KVAnton-WEB/kwbooktrack-fdroid/issues
-Changelog: https://github.com/KVAnton-WEB/kwbooktrack-fdroid/releases
+Changelog: https://github.com/KVAnton-WEB/kwbooktrack-fdroid/tags
 Donate: https://boosty.to/kvanton/donate
 Bitcoin: bc1qr0m6alqjk9zzy29ma0wpz66uas0dyrxy9hdr7a
 
@@ -16,9 +16,9 @@ RepoType: git
 Repo: https://github.com/KVAnton-WEB/kwbooktrack-fdroid.git
 
 Builds:
-  - versionName: 0.9.5-fdroid.2
-    versionCode: 115
-    commit: 462c40dc148e3a2d3d21b239ed3e93406e173413
+  - versionName: 0.9.15-fdroid.2
+    versionCode: 142
+    commit: 8d994aef3fa89844374c63a2655e381f76884811
     subdir: app
     gradle:
       - yes
@@ -36,14 +36,13 @@ MaintainerNotes: |-
 
   The release build type is signed with the debug key, but fdroidserver strips
   the signingConfigs block and the signingConfig assignment, so the build
-  server produces an unsigned APK and signs it with the F-Droid key. Verified
-  with a local `fdroid build --test` against this repository: the APK is
-  unsigned, versionName 0.9.5-fdroid.2, versionCode 115.
+  server produces an unsigned APK and signs it with the F-Droid key. Re-run
+  `fdroid build --test` for the current release before submitting it.
 
   The app has no INTERNET permission and no network dependencies; all data is
   stored locally in Room.
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+(-fdroid(\.[0-9]+)?)?$
-CurrentVersion: 0.9.5-fdroid.2
-CurrentVersionCode: 115
+CurrentVersion: 0.9.15-fdroid.2
+CurrentVersionCode: 142

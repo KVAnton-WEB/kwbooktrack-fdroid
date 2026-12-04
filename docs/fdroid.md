@@ -1,116 +1,110 @@
 # Публикация в F-Droid
 
-F-Droid собирает из **отдельного репозитория**
-[KVAnton-WEB/kwbooktrack-fdroid](https://github.com/KVAnton-WEB/kwbooktrack-fdroid):
-там ветка `main` — это релизная ветка F-Droid, а теги `v*-fdroid*` ставятся
-только на ней. Основной репозиторий `kwbooktrack` продолжает жить своей жизнью,
-и его `main` для F-Droid не используется.
+F-Droid собирает приложение из публичного репозитория
+[KVAnton-WEB/kwbooktrack-fdroid](https://github.com/KVAnton-WEB/kwbooktrack-fdroid). В нём
+ветка `main` является релизной веткой F-Droid, а теги `v*-fdroid*` ставятся только на
+ней. Основной репозиторий `kwbooktrack` используется для разработки и не является
+источником сборки F-Droid.
 
-Почему отдельный репозиторий: `fdroidserver` клонирует ветку по умолчанию
-(обычно `main`/`master`), а в основном репозитории `main` содержит версии без
-суффикса `-fdroid` и уходит вперёд. Отдельный репозиторий избавляет от ветки
-`fdroid` в основном и от путаницы, какая версия «настоящая».
-
-Готовый набор: `LICENSE` (GPL-3.0), метаданные в `fastlane/metadata/android/`
-и build-метаданные в `docs/fdroid/ru.antonkw.kwbooktrack.yml`.
+Отдельный репозиторий нужен потому, что `fdroidserver` клонирует ветку по умолчанию, а
+основной репозиторий может содержать более новую версию без суффикса `-fdroid`.
 
 Официальные документы:
-[Inclusion Policy](https://f-droid.org/en/docs/Inclusion_Policy/),
-[Quick Start Guide](https://f-droid.org/en/docs/Submitting_to_F-Droid_Quick_Start_Guide/),
-[описания и картинки](https://f-droid.org/en/docs/All_About_Descriptions_Graphics_and_Screenshots/),
-[Build Metadata Reference](https://f-droid.org/en/docs/Build_Metadata_Reference/).
 
-## Что уже готово
+- [Inclusion Policy](https://f-droid.org/en/docs/Inclusion_Policy/)
+- [Quick Start Guide](https://f-droid.org/en/docs/Submitting_to_F-Droid_Quick_Start_Guide/)
+- [описания, графика и скриншоты](https://f-droid.org/en/docs/All_About_Descriptions_Graphics_and_Screenshots/)
+- [Build Metadata Reference](https://f-droid.org/en/docs/Build_Metadata_Reference/)
+- [Repository Style Guide](https://f-droid.org/en/docs/Repository_Style_Guide/)
 
-- `LICENSE` — полный текст GNU GPL v3.
-- `fastlane/metadata/android/{en-US,ru}` — название, короткое и полное описание,
-  changelog сборки 115, иконка 512×512 и по 8 скриншотов на язык.
-- Ветка `fdroid`: `versionName = 0.9.5-fdroid.2`, `versionCode = 115`.
-  Суффикс нужен, чтобы сборка из F-Droid отличалась от собственных APK
-  и от сборок рабочих веток.
-- Тег `v0.9.5-fdroid.2` на коммите с этой версией.
-- Ветка и тег уже запушены в `kwbooktrack-fdroid` (`main`).
-- `docs/fdroid/ru.antonkw.kwbooktrack.yml` — метаданные для `fdroiddata`.
-- Проверено локально: `fdroid build` с этими метаданными проходит успешно —
-  собирается unsigned APK `versionName=0.9.5-fdroid.2`, `versionCode=115`,
-  который F-Droid подпишет своим ключом.
+## Текущее состояние
 
-## Что нужно сделать (по порядку)
+- `LICENSE` — GNU GPL v3.
+- `fastlane/metadata/android/{en-US,ru}` — название, краткое и полное описания,
+  changelog для текущего `versionCode`, иконка в `en-US` и по 8 скриншотов на язык.
+- Текущий тег — `v0.9.15-fdroid.2`.
+- Текущая версия — `0.9.15-fdroid.2`, `versionCode 142`.
+- Коммит тега — `8d994aef3fa89844374c63a2655e381f76884811`.
+- `docs/fdroid/ru.antonkw.kwbooktrack.yml` — актуальные build-метаданные для
+  `fdroiddata`.
+- Подписанный APK опубликован в
+  [GitHub Release](https://github.com/KVAnton-WEB/kwbooktrack-fdroid/releases/tag/v0.9.15-fdroid.2).
+  Он подписан upload-ключом проекта; F-Droid использует собственный ключ.
+- Приложение ещё не опубликовано в основном репозитории F-Droid.
 
-1. **Открыть оба репозитория.** GitHub → Settings → Danger Zone →
-   Change visibility → Public. F-Droid собирает только из публичных:
-   нужен и `kwbooktrack-fdroid` (сборка), и `kwbooktrack` (ссылки в карточке).
+## Перед отправкой
 
-2. **Взять SHA тега** — он нужен в метаданных вместо `__COMMIT__`.
-   Тег аннотированный, поэтому `^{commit}` обязателен: без него получится SHA
-   самого объекта тега, а не коммита.
+1. Скопировать актуальные метаданные в форк `fdroiddata`:
 
-       git rev-parse v0.9.5-fdroid.2^{commit}
+       cp docs/fdroid/ru.antonkw.kwbooktrack.yml \
+          /path/to/fdroiddata/metadata/ru.antonkw.kwbooktrack.yml
 
-3. **Форк `fdroiddata`**: <https://gitlab.com/fdroid/fdroiddata> → Fork, затем:
+2. В форке создать или обновить ветку `ru.antonkw.kwbooktrack`:
 
-       git clone https://gitlab.com/<твой-логин>/fdroiddata.git
-       cd fdroiddata
+       cd /path/to/fdroiddata
        git checkout -b ru.antonkw.kwbooktrack
-       mkdir -p metadata
-       cp /path/to/kwbooktrack/docs/fdroid/ru.antonkw.kwbooktrack.yml metadata/
-       SHA=$(git -C /path/to/kwbooktrack rev-parse v0.9.5-fdroid.2^{commit})
-       sed -i "s/__COMMIT__/$SHA/" metadata/ru.antonkw.kwbooktrack.yml
+       git add metadata/ru.antonkw.kwbooktrack.yml
+       git commit -m "New app: kwbooktrack"
 
-4. **Проверить метаданные и сборку** (нужен [fdroidserver](https://gitlab.com/fdroid/fdroidserver)):
+3. Проверить метаданные и сборку:
 
-       pip install git+https://gitlab.com/fdroid/fdroidserver.git
        fdroid readmeta
        fdroid lint ru.antonkw.kwbooktrack
        fdroid build ru.antonkw.kwbooktrack
 
-   То же самое делает CI форка после пуша ветки.
+4. Запушить ветку в публичный форк и дождаться зелёного CI. Проверить отчёт вкладки
+   Reports, а не только итоговый статус pipeline.
 
-5. **Открыть Merge Request** в <https://gitlab.com/fdroid/fdroiddata/-/merge_requests/new>:
-   source branch `ru.antonkw.kwbooktrack`, target `master`.
+5. Открыть Merge Request в
+   <https://gitlab.com/fdroid/fdroiddata/-/merge_requests/new> из ветки
+   `ru.antonkw.kwbooktrack` в `master`. Текст заявки подготовлен в
+   `docs/fdroid/submit/MR.md`.
 
-6. **Ответить ревьюерам.** Проверяют лицензию, отсутствие проприетарных
-   зависимостей, сборку из исходников и метаданные.
+6. Отвечать ревьюерам и оперативно исправлять замечания. После merge приложение обычно
+   появляется в основном репозитории через 24–48 часов.
 
-7. **Дождаться сборки**: 24–48 часов после merge.
+Правило Inclusion Policy требует не менее трёх месяцев публичной активной разработки.
+Проект стартовал 2026-09-29, поэтому MR следует открывать не раньше 2026-12-29, если
+нет подтверждённых пользователей, позволяющих применить исключение.
+
+## Что проверить перед открытием MR
+
+- В `metadata/ru.antonkw.kwbooktrack.yml` указан полный SHA коммита, а не тег.
+- `versionName`, `versionCode`, `CurrentVersion` и `CurrentVersionCode` совпадают с
+  `app/build.gradle.kts`.
+- Для текущего `versionCode` существуют changelog-файлы в `fastlane`.
+- Ветка форка `fdroiddata` содержит актуальный YAML и не защищена от push.
+- Pipeline зелёный, а предупреждения во вкладке Reports исправлены или объяснены.
+- Donation-ссылки принадлежат автору проекта.
+- В описании приложения нет рекламы, пожертвований и неподтверждённых возможностей.
 
 ## Обновления после первой публикации
 
-Релиз идёт в два пуша: сначала версия с суффиксом и тег — в `kwbooktrack-fdroid`,
-затем при желании та же версия без суффикса — в основной репозиторий.
+Релиз публикуется в два шага: версия с суффиксом `-fdroid` и тег отправляются в
+`kwbooktrack-fdroid`, затем при необходимости версия без суффикса — в основной
+репозиторий.
 
     git checkout fdroid
-    # бампнуть versionCode/versionName (суффикс -fdroid, номер — следующий)
-    git commit -am "v <version>-fdroid — ..."
+    # Увеличить versionCode и versionName, добавить changelog текущего versionCode.
+    git commit -am "v<version>-fdroid — <изменения>"
     git tag -a v<version>-fdroid
     git push fdroid HEAD:refs/heads/main
-    git push fdroid refs/tags/v<version>-fdroid.2
+    git push fdroid refs/tags/v<version>-fdroid
 
-`AutoUpdateMode: Version` + `UpdateCheckMode: Tags` подхватят новый тег сами.
-В `fastlane/metadata/android/<locale>/changelogs/` положить `<versionCode>.txt`,
-иначе версия не попадёт во вкладку Latest.
+`AutoUpdateMode: Version` и `UpdateCheckMode: Tags` позволяют F-Droid обнаруживать новый
+тег автоматически. Для каждого нового `versionCode` нужен файл
+`fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`.
 
-## Подводные камни
+## Особенности сборки
 
-- **`subdir: app` обязателен.** fdroidserver запускает Gradle в `subdir` и там же
-  ищет результат по пути `build/outputs/apk/release`. Наш APK появляется
-  в `app/build/outputs/apk/release`, поэтому без `subdir: app` сборка
-  завершается ошибкой `Failed to find any output apks`.
-  Проверено: `fdroid build` с `subdir: app` проходит, без него — падает.
-- **fdroidserver клонирует ветку по умолчанию**, поэтому в зеркале `main`
-  должен быть именно релизной веткой. Не заливать туда `main` основного
-  репозитория.
-- **Описание и картинки лежат в fastlane/, а не в fdroiddata.** Поле `Description`
-  в yml перекрывает fastlane-описание — поэтому его там нет намеренно.
-- **`commit:` в yml** — полный SHA коммита, не имя тега.
-- **Правило «3 месяца активной разработки»** (Inclusion Policy). Проект стартовал
-  2026-09-29, формально не хватает до 2026-12-29. Обходится, если у приложения
-  уже есть пользователи (ссылка на обсуждение) — в MR это стоит упомянуть.
-- **Подпись.** `release` подписан debug-ключом, но на сервере F-Droid блок
-  `signingConfigs` и строку `signingConfig` fdroidserver вырезает — получается
-  unsigned APK, который он подпишет своим ключом. Проверено `fdroid build --test`.
-- **Лицензия в yml** — `GPL-3.0-only`. Для «или более поздняя версия» поменяйте
-  на `GPL-3.0-or-later` и добавьте заголовки в исходники.
-- **`gradle-wrapper.jar` в репозитории** fdroidserver удаляет сам при сканировании;
-  отдельные `scandelete` не нужны.
-- **Скриншоты** 1084×2412 (9:20) — F-Droid их принимает.
+- **`subdir: app` обязателен.** `fdroidserver` запускает Gradle в `subdir` и ищет APK
+  относительно него.
+- **`prebuild` удаляет `jvmToolchain`.** Образ F-Droid использует JDK 21, а проект
+  запрашивает toolchain, которого в образе нет.
+- **Лицензия — `GPL-3.0-only`.** Для `GPL-3.0-or-later` нужно изменить лицензию и
+  заголовки исходников.
+- **Собственная подпись не используется.** `fdroidserver` удаляет блок
+  `signingConfigs`, собирает unsigned APK и подписывает его ключом F-Droid.
+- **Скриншоты** имеют размер 1084×2412 (9:20).
+- **Сетевой доступ отсутствует.** В манифесте нет `INTERNET`; данные хранятся локально
+  в Room.
