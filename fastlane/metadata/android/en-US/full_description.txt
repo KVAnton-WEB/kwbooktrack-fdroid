@@ -13,17 +13,19 @@
 
 <p><b>Search and filters</b></p>
 <ul>
-<li>Search by title, author, ISBN, director, actor and tags</li>
-<li>Filters by status (to read, unread, reading, finished, abandoned, purchased) and by purchase period</li>
+<li>Books: search by title, author, ISBN, series and tags</li>
+<li>Movies: search by title, director, actor and tags</li>
+<li>Book filters by status (unread, reading, finished, purchased, lent out) and period</li>
+<li>Movie filters by watched status and period</li>
 <li>Grid or list view with covers, match counter</li>
-<li>ISBN barcode scanning with the camera to fill a card quickly</li>
+<li>ISBN barcode scanning with the camera to enter the ISBN in a book card; no online metadata lookup</li>
 </ul>
 
 <p><b>Tellico compatibility</b></p>
 <ul>
 <li>Import and export in the native Tellico format (.tc) — move a collection between the phone and the Tellico desktop catalogue in both directions</li>
 <li>Import of tellico.xml and Tellico CSV exports</li>
-<li>Migrate libraries from other book trackers without losing fields: covers, notes and photos come along with the records</li>
+<li>Covers, notes and photos are imported from supported archives</li>
 <li>Choose which collection to export — books or movies</li>
 </ul>
 
@@ -59,5 +61,3 @@
 </ul>
 
 <p>Suited to cataloguing a home library, second-hand and antiquarian books, a film collection, keeping a reading diary, and moving a Tellico catalogue onto a phone.</p>
-
-<p>Free software, licensed under the GNU General Public License v3. Source code is open; you can support the author via Boosty, Dalink or cryptocurrency.</p>
