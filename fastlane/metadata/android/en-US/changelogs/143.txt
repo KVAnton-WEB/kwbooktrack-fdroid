@@ -1,0 +1,1 @@
+Rating stars and reading progress in library tiles are aligned to the bottom edge. The note editor can attach several photos at once. Tapping a movie review opens the note directly.
