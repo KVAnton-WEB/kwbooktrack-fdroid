@@ -22,13 +22,13 @@ F-Droid собирает приложение из публичного репо
 - `LICENSE` — GNU GPL v3.
 - `fastlane/metadata/android/{en-US,ru}` — название, краткое и полное описания,
   changelog для текущего `versionCode`, иконка в `en-US` и по 8 скриншотов на язык.
-- Текущий тег — `v0.9.15-fdroid.2`.
-- Текущая версия — `0.9.15-fdroid.2`, `versionCode 142`.
-- Коммит тега — `8d994aef3fa89844374c63a2655e381f76884811`.
+- Текущий тег — `v0.9.17-fdroid.1`.
+- Текущая версия — `0.9.17-fdroid.1`, `versionCode 143`.
+- Коммит тега — `921c3254109a50246560641dc825cd25361ea84b`.
 - `docs/fdroid/ru.antonkw.kwbooktrack.yml` — актуальные build-метаданные для
   `fdroiddata`.
 - Подписанный APK опубликован в
-  [GitHub Release](https://github.com/KVAnton-WEB/kwbooktrack-fdroid/releases/tag/v0.9.15-fdroid.2).
+  [GitHub Release](https://github.com/KVAnton-WEB/kwbooktrack-fdroid/releases/tag/v0.9.17-fdroid.1).
   Он подписан upload-ключом проекта; F-Droid использует собственный ключ.
 - Приложение ещё не опубликовано в основном репозитории F-Droid.
 

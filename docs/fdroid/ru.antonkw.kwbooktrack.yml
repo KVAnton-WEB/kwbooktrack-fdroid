@@ -16,9 +16,9 @@ RepoType: git
 Repo: https://github.com/KVAnton-WEB/kwbooktrack-fdroid.git
 
 Builds:
-  - versionName: 0.9.15-fdroid.2
-    versionCode: 142
-    commit: 8d994aef3fa89844374c63a2655e381f76884811
+  - versionName: 0.9.17-fdroid.1
+    versionCode: 143
+    commit: 921c3254109a50246560641dc825cd25361ea84b
     subdir: app
     gradle:
       - yes
@@ -44,5 +44,5 @@ MaintainerNotes: |-
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+(-fdroid(\.[0-9]+)?)?$
-CurrentVersion: 0.9.15-fdroid.2
-CurrentVersionCode: 142
+CurrentVersion: 0.9.17-fdroid.1
+CurrentVersionCode: 143
