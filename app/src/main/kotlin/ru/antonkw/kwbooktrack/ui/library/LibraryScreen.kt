@@ -6,12 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,12 +60,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -346,32 +346,44 @@ fun LibraryScreen(
                                         .scrollbarGestures(controller),
                                 ) {
                                     itemsIndexed(rows, key = { i, row -> "${row.firstOrNull()?.id ?: 0L}_$i" }) { i, row ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(IntrinsicSize.Max),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            row.forEach { item ->
-                                                when (item) {
-                                                    is LibraryItem.Book -> BookCoverCard(
-                                                        item = item,
-                                                        onClick = { onMediaClick(MediaType.BOOKS, item.id) },
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .fillMaxHeight(),
-                                                    )
-                                                    is LibraryItem.Movie -> MovieCoverCard(
-                                                        item = item,
-                                                        onClick = { onMediaClick(MediaType.MOVIES, item.id) },
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .fillMaxHeight(),
-                                                    )
+                                        // Высота плитки считается явно: обложка
+                                        // 2:3 + фиксированный блок под текстом.
+                                        // Иначе у плиток разная высота и
+                                        // полоса прогресса уезжает за край.
+                                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                            val gap = 12.dp
+                                            val tileWidth = (maxWidth - gap * 2) / 3
+                                            val coverHeight = tileWidth * 3f / 2f
+                                            val tileHeight = coverHeight + 116.dp
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(tileHeight),
+                                                horizontalArrangement = Arrangement.spacedBy(gap),
+                                            ) {
+                                                row.forEach { item ->
+                                                    when (item) {
+                                                        is LibraryItem.Book -> BookCoverCard(
+                                                            item = item,
+                                                            coverHeight = coverHeight,
+                                                            onClick = { onMediaClick(MediaType.BOOKS, item.id) },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .fillMaxHeight(),
+                                                        )
+                                                        is LibraryItem.Movie -> MovieCoverCard(
+                                                            item = item,
+                                                            coverHeight = coverHeight,
+                                                            onClick = { onMediaClick(MediaType.MOVIES, item.id) },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .fillMaxHeight(),
+                                                        )
+                                                    }
                                                 }
-                                            }
-                                            repeat(3 - row.size) {
-                                                Box(modifier = Modifier.weight(1f))
+                                                repeat(3 - row.size) {
+                                                    Box(modifier = Modifier.weight(1f))
+                                                }
                                             }
                                         }
                                     }
@@ -502,6 +514,7 @@ private fun BookListCard(item: LibraryItem.Book, onClick: () -> Unit) {
 @Composable
 private fun BookCoverCard(
     item: LibraryItem.Book,
+    coverHeight: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -517,9 +530,14 @@ private fun BookCoverCard(
                 path = book.coverPath,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(2f / 3f),
+                    .height(coverHeight),
             )
-            Column(modifier = Modifier.padding(8.dp)) {
+            // Текст занимает свободное место, рейтинг и полоса — нижний край.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(8.dp),
+            ) {
                 Text(
                     text = book.title,
                     style = MaterialTheme.typography.titleSmall,
@@ -532,23 +550,25 @@ private fun BookCoverCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.height(IntrinsicSize.Min),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (book.rating != null && book.rating > 0) {
-                        repeat(book.rating) {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(12.dp),
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.size(12.dp))
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (book.rating != null && book.rating > 0) {
+                    repeat(book.rating) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(12.dp),
+                        )
                     }
+                } else {
+                    Spacer(modifier = Modifier.size(12.dp))
                 }
             }
             if (item.progressPercent > 0) {
@@ -560,6 +580,10 @@ private fun BookCoverCard(
                     color = MaterialTheme.colorScheme.tertiary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
+            } else {
+                // Пустое место под полосу, чтобы звёзды в соседних плитках
+                // стояли на одной высоте.
+                Spacer(modifier = Modifier.height(6.dp))
             }
         }
     }
@@ -668,6 +692,7 @@ private fun MovieListCard(item: LibraryItem.Movie, onClick: () -> Unit) {
 @Composable
 private fun MovieCoverCard(
     item: LibraryItem.Movie,
+    coverHeight: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -683,9 +708,14 @@ private fun MovieCoverCard(
                 path = movie.coverPath,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(2f / 3f),
+                    .height(coverHeight),
             )
-            Column(modifier = Modifier.padding(8.dp)) {
+            // Как у книг: текст занимает свободное место, рейтинг — низ.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(8.dp),
+            ) {
                 Text(
                     text = movie.title,
                     style = MaterialTheme.typography.titleSmall,
@@ -698,25 +728,29 @@ private fun MovieCoverCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.height(IntrinsicSize.Min),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (movie.rating != null && movie.rating > 0) {
-                        repeat(movie.rating) {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(12.dp),
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.size(12.dp))
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (movie.rating != null && movie.rating > 0) {
+                    repeat(movie.rating) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(12.dp),
+                        )
                     }
+                } else {
+                    Spacer(modifier = Modifier.size(12.dp))
                 }
             }
+            // Пустое место под полосу прогресса — как у книг.
+            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }
