@@ -76,10 +76,13 @@ fun NoteEditorScreen(
         if (isReviewFlow) R.string.note_editor_review_title else R.string.note_editor_title,
     )
 
+    // Пикер с множественным выбором: за один раз можно прикрепить сразу
+    // несколько фото. На старых версиях Android контракт сам уходит в
+    // системный выбор документов с флажком «выбрать несколько».
     val photoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri != null) viewModel.attachPhoto(uri)
+        contract = ActivityResultContracts.PickMultipleVisualMedia(),
+    ) { uris ->
+        uris.forEach(viewModel::attachPhoto)
     }
 
     var showMarkdownHelp by remember { mutableStateOf(false) }
