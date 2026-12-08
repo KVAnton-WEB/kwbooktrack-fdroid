@@ -15,6 +15,7 @@ import ru.antonkw.kwbooktrack.data.db.dao.MovieDao
 import ru.antonkw.kwbooktrack.data.db.dao.NoteDao
 import ru.antonkw.kwbooktrack.data.db.dao.PhotoDao
 import ru.antonkw.kwbooktrack.data.db.dao.ReadingSessionDao
+import ru.antonkw.kwbooktrack.data.db.dao.SeriesDao
 import ru.antonkw.kwbooktrack.data.db.dao.TagDao
 import javax.inject.Singleton
 
@@ -49,6 +50,7 @@ object DatabaseModule {
                 ru.antonkw.kwbooktrack.data.db.migration.Migrate11To12,
                 ru.antonkw.kwbooktrack.data.db.migration.Migrate12To13,
                 ru.antonkw.kwbooktrack.data.db.migration.Migrate13To14,
+                ru.antonkw.kwbooktrack.data.db.migration.Migrate14To15,
             )
             .build()
 
@@ -69,6 +71,9 @@ object DatabaseModule {
 
     @Provides
     fun provideMovieDao(db: KwBooktrackDatabase): MovieDao = db.movieDao()
+
+    @Provides
+    fun provideSeriesDao(db: KwBooktrackDatabase): SeriesDao = db.seriesDao()
 
     @Provides
     fun provideMediaDateDao(db: KwBooktrackDatabase): MediaDateDao = db.mediaDateDao()

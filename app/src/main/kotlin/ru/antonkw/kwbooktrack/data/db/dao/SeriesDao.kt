@@ -1,0 +1,108 @@
+package ru.antonkw.kwbooktrack.data.db.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
+
+/**
+ * Сезоны, эпизоды и отметки просмотра сериала.
+ *
+ * Отметка просмотра — пара `(сезон, эпизод)`: перезапись сезонов не стирает
+ * прогресс, а повторная отметка той же пары не заводит дубль.
+ */
+@Dao
+interface SeriesDao {
+
+    @Query("SELECT * FROM series_seasons WHERE series_id = :seriesId ORDER BY number")
+    fun observeSeasons(seriesId: Long): Flow<List<SeriesSeasonEntity>>
+
+    @Query("SELECT * FROM series_episodes WHERE series_id = :seriesId ORDER BY season_id, number")
+    fun observeEpisodes(seriesId: Long): Flow<List<SeriesEpisodeEntity>>
+
+    @Query(
+        "SELECT * FROM series_episode_watches WHERE series_id = :seriesId " +
+            "ORDER BY season_number, episode_number",
+    )
+    fun observeWatches(seriesId: Long): Flow<List<EpisodeWatchEntity>>
+
+    @Query("SELECT * FROM series_episode_watches ORDER BY watched_at")
+    fun observeAllWatches(): Flow<List<EpisodeWatchEntity>>
+
+    @Query("SELECT * FROM series_seasons")
+    suspend fun getSeasons(): List<SeriesSeasonEntity>
+
+    @Query("SELECT * FROM series_episodes")
+    suspend fun getEpisodes(): List<SeriesEpisodeEntity>
+
+    @Query("SELECT * FROM series_episode_watches")
+    suspend fun getWatches(): List<EpisodeWatchEntity>
+
+    @Insert
+    suspend fun insertSeasons(seasons: List<SeriesSeasonEntity>): List<Long>
+
+    @Insert
+    suspend fun insertEpisodes(episodes: List<SeriesEpisodeEntity>): List<Long>
+
+    /** Удаляет сезоны сериала вместе с его эпизодами. */
+    @Transaction
+    suspend fun deleteSeasons(seriesId: Long): Int {
+        deleteEpisodes(seriesId)
+        return deleteSeasonRows(seriesId)
+    }
+
+    @Query("DELETE FROM series_episodes WHERE series_id = :seriesId")
+    suspend fun deleteEpisodes(seriesId: Long): Int
+
+    @Query("DELETE FROM series_seasons WHERE series_id = :seriesId")
+    suspend fun deleteSeasonRows(seriesId: Long): Int
+
+    @Query("DELETE FROM series_episode_watches WHERE series_id = :seriesId")
+    suspend fun deleteWatches(seriesId: Long): Int
+
+    /**
+     * Убирает отметки просмотра пар, которых больше нет.
+     *
+     * Список пар — аргументом: SQL не умеет «не равно списку», а отметок у
+     * одного сериала десятки, не тысячи.
+     */
+    @Transaction
+    suspend fun deleteWatchesNotIn(seriesId: Long, kept: List<Pair<Int, Int>>): Int {
+        val keptSet = kept.toSet()
+        var deleted = 0
+        for (watch in getWatches()) {
+            if (watch.seriesId != seriesId) continue
+            if ((watch.seasonNumber to watch.episodeNumber) !in keptSet) {
+                deleted += deleteWatch(watch.seriesId, watch.seasonNumber, watch.episodeNumber)
+            }
+        }
+        return deleted
+    }
+
+    @Query(
+        "DELETE FROM series_episode_watches WHERE series_id = :seriesId " +
+            "AND season_number = :seasonNumber AND episode_number = :episodeNumber",
+    )
+    suspend fun deleteWatch(seriesId: Long, seasonNumber: Int, episodeNumber: Int): Int
+
+    /**
+     * Отметки просмотра: повторная отметка той же пары не создаёт дубль и не
+     * переписывает время просмотра.
+     *
+     * Возвращает id вставленных строк; для пропущенных (уже отмеченных)
+     * Room отдаёт -1.
+     */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertWatchesIgnoring(watches: List<EpisodeWatchEntity>): List<Long>
+
+    @Query("SELECT COUNT(*) FROM series_episode_watches")
+    suspend fun countWatchedEpisodes(): Int
+
+    @Query("SELECT COUNT(*) FROM series_episode_watches")
+    fun observeWatchedEpisodesCount(): Flow<Int>
+}

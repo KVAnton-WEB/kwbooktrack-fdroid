@@ -79,4 +79,13 @@ data class MovieEntity(
     val peopleSearch: String = "",
     @ColumnInfo(name = "extra_fields")
     val extraFields: Map<String, ExtraField> = emptyMap(),
+    /**
+     * Фильм это или сериал.
+     *
+     * Колонка добавлена миграцией 14 → 15, поэтому значение по умолчанию
+     * продублировано в `defaultValue`: Room сверяет значение по умолчанию
+     * со схемой базы, и без него проверка схемы упала бы.
+     */
+    @ColumnInfo(name = "kind", defaultValue = "'MOVIE'")
+    val kind: MediaKind = MediaKind.MOVIE,
 )
