@@ -11,6 +11,7 @@
     <string name="about_author_title">Author</string>
     <string name="about_support_title">Support the author</string>
     <string name="about_crypto_title">Cryptocurrency</string>
+    <string name="about_link_site">Website</string>
     <string name="about_link_github">GitHub</string>
     <string name="about_link_telegram">Telegram</string>
     <string name="about_link_boosty">Boosty</string>

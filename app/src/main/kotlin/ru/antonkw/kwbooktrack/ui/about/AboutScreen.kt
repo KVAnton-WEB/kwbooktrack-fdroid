@@ -69,6 +69,7 @@ import ru.antonkw.kwbooktrack.ui.common.mediaLabelRes
 
 /** Автор и каналы связи: подпись + ссылка, открывается в браузере. */
 private val AUTHOR_LINKS = listOf(
+    R.string.about_link_site to "https://kwbooktrack.me",
     R.string.about_link_github to "https://github.com/KVAnton-WEB/kwbooktrack",
     R.string.about_link_telegram to "https://t.me/AntonKw",
 )
