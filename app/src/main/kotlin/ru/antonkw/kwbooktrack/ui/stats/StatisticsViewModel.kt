@@ -23,9 +23,12 @@ import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.SessionRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.stats.MovieStats
 import ru.antonkw.kwbooktrack.data.stats.MovieStatsCalculator
 import ru.antonkw.kwbooktrack.data.stats.ReadingStats
+import ru.antonkw.kwbooktrack.data.stats.SeriesStats
+import ru.antonkw.kwbooktrack.data.stats.SeriesStatsCalculator
 import ru.antonkw.kwbooktrack.data.stats.StatsCalculator
 import java.time.LocalDate
 import javax.inject.Inject
@@ -60,6 +63,7 @@ data class ChartSelection(
 sealed interface StatisticsData {
     data class Books(val stats: ReadingStats) : StatisticsData
     data class Movies(val stats: MovieStats) : StatisticsData
+    data class Series(val stats: SeriesStats) : StatisticsData
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -70,6 +74,7 @@ class StatisticsViewModel @Inject constructor(
     sessionRepository: SessionRepository,
     private val mediaDateRepository: MediaDateRepository,
     mediaTypeStore: MediaTypeStore,
+    private val seriesRepository: SeriesRepository,
 ) : ViewModel() {
 
     private val _selection = MutableStateFlow(ChartSelection())
@@ -79,14 +84,20 @@ class StatisticsViewModel @Inject constructor(
     val mediaType: StateFlow<MediaType> = mediaTypeStore.type
 
     val stats: StateFlow<StatisticsData> = mediaTypeStore.type.flatMapLatest { type ->
-        if (type == MediaType.MOVIES) {
-            combine(movieRepository.observeAll(), mediaDateRepository.observeAll()) { movies, dates ->
+        when (type) {
+            MediaType.MOVIES -> combine(movieRepository.observeAll(), mediaDateRepository.observeAll()) { movies, dates ->
                 // Дополнительные даты просмотра — по id фильма.
                 val byMovie = extrasOfType(dates, MediaType.MOVIES)
                 StatisticsData.Movies(MovieStatsCalculator.compute(movies, byMovie))
             }
-        } else {
-            combine(
+            MediaType.SERIALS -> combine(
+                seriesRepository.observeAllWatches(),
+                seriesRepository.observeAllEpisodes(),
+                seriesRepository.observeAllSeasons(),
+            ) { watches, episodes, seasons ->
+                StatisticsData.Series(SeriesStatsCalculator.compute(watches, episodes, seasons))
+            }
+            else -> combine(
                 bookRepository.observeAll(),
                 sessionRepository.observeAll(),
                 mediaDateRepository.observeAll(),
@@ -134,6 +145,7 @@ class StatisticsViewModel @Inject constructor(
         val min = when (val data = stats.value) {
             is StatisticsData.Books -> data.stats.minYear.takeIf { it > 0 } ?: today
             is StatisticsData.Movies -> data.stats.minYear.takeIf { it > 0 } ?: today
+            is StatisticsData.Series -> data.stats.minYear.takeIf { it > 0 } ?: today
         }
         return Bounds(min, maxOf(min, today))
     }

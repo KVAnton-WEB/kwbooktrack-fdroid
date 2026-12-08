@@ -33,6 +33,9 @@ class SeriesRepository @Inject constructor(
     fun observeSeasons(seriesId: Long): Flow<List<SeriesSeasonEntity>> =
         seriesDao.observeSeasons(seriesId)
 
+    /** Все сезоны всех сериалов — статистика. */
+    fun observeAllSeasons(): Flow<List<SeriesSeasonEntity>> = seriesDao.observeAllSeasons()
+
     fun observeEpisodes(seriesId: Long): Flow<List<SeriesEpisodeEntity>> =
         seriesDao.observeEpisodes(seriesId)
 

@@ -65,6 +65,12 @@ interface MovieDao {
     fun observeCount(): Flow<Int>
 
     /**
+     * Счётчик по виду строки: фильмы и сериалы лежат в одной таблице.
+     */
+    @Query("SELECT COUNT(*) FROM movies WHERE kind = :kind")
+    fun observeCountByKind(kind: String): Flow<Int>
+
+    /**
      * Upsert по id архива, затем по названию и году — ключ фильма в Tellico.
      *
      * @param snapshotId id строки в архиве (свой zip-бэкап): по нему запись

@@ -463,14 +463,19 @@
     <string name="label_rating">Рейтинг</string>
     <!-- Счётчик просмотров: пересмотренный фильм считается дважды. -->
     <string name="stats_movies_watched">Просмотров: %1$d</string>
+    <string name="stats_episodes_watched">Эпизодов: %1$d</string>
     <string name="stats_minutes_watched">Время: %1$s</string>
     <string name="stats_chart_movies_by_month">Просмотрено фильмов по месяцам: %1$s</string>
     <string name="stats_chart_movies_by_year">Просмотрено фильмов по годам</string>
+    <string name="stats_chart_episodes_by_month">Просмотрено эпизодов по месяцам: %1$s</string>
+    <string name="stats_chart_episodes_by_year">Просмотрено эпизодов по годам</string>
     <string name="stats_chart_minutes_by_month">Время по месяцам: %1$s</string>
     <string name="stats_chart_minutes_by_year">Время по годам</string>
     <string name="calendar_mode_covers">Обложки</string>
     <string name="calendar_mode_minutes">Время</string>
     <string name="calendar_mode_episodes">Эпизоды</string>
     <string name="about_total_movies">Всего фильмов: %1$d</string>
+    <string name="about_total_series">Всего сериалов: %1$d</string>
+    <string name="about_watched_episodes">Просмотрено эпизодов: %1$d</string>
     <string name="export_collection_label">Коллекция для экспорта в Tellico</string>
 </resources>

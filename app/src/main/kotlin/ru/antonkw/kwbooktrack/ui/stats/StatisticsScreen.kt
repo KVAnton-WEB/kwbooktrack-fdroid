@@ -47,6 +47,7 @@ import ru.antonkw.kwbooktrack.data.stats.MonthlyBooks
 import ru.antonkw.kwbooktrack.data.stats.MonthlyPages
 import ru.antonkw.kwbooktrack.data.stats.MovieStats
 import ru.antonkw.kwbooktrack.data.stats.ReadingStats
+import ru.antonkw.kwbooktrack.data.stats.SeriesStats
 import ru.antonkw.kwbooktrack.data.stats.YearlyPages
 import ru.antonkw.kwbooktrack.ui.common.formatDuration
 import ru.antonkw.kwbooktrack.ui.common.formatDurationDot
@@ -101,6 +102,10 @@ fun StatisticsScreen(
                             Text(stringResource(R.string.stats_movies_watched, d.stats.totalMovies))
                             Text(stringResource(R.string.stats_minutes_watched, formatDuration(d.stats.totalMinutes)))
                         }
+                        is StatisticsData.Series -> {
+                            Text(stringResource(R.string.stats_episodes_watched, d.stats.totalEpisodes))
+                            Text(stringResource(R.string.stats_minutes_watched, formatDuration(d.stats.totalMinutes)))
+                        }
                     }
                 }
             }
@@ -127,6 +132,7 @@ fun StatisticsScreen(
             when (val d = data) {
                 is StatisticsData.Books -> BookCharts(d.stats, selection)
                 is StatisticsData.Movies -> MovieCharts(d.stats, selection)
+                is StatisticsData.Series -> SeriesCharts(d.stats, selection)
             }
         }
     }
@@ -222,6 +228,51 @@ private fun MovieCharts(stats: MovieStats, selection: ChartSelection) {
         title = when (selection.mode) {
             ChartMode.BY_MONTH -> stringResource(R.string.stats_chart_movies_by_month, periodLabel)
             ChartMode.BY_YEAR -> stringResource(R.string.stats_chart_movies_by_year)
+        },
+        labels = chartLabels,
+        scrollable = selection.mode == ChartMode.BY_YEAR,
+        values = when (selection.mode) {
+            ChartMode.BY_MONTH -> monthlyCountsChartValues(stats.monthlyWatched, selection.year)
+            ChartMode.BY_YEAR -> stats.yearlyWatched.associate { it.year to it.count }
+        },
+    )
+
+    ChartCard(
+        title = when (selection.mode) {
+            ChartMode.BY_MONTH -> stringResource(R.string.stats_chart_minutes_by_month, periodLabel)
+            ChartMode.BY_YEAR -> stringResource(R.string.stats_chart_minutes_by_year)
+        },
+        labels = chartLabels,
+        scrollable = selection.mode == ChartMode.BY_YEAR,
+        values = when (selection.mode) {
+            ChartMode.BY_MONTH -> monthlyMinutesChartValues(stats.monthlyMinutes, selection.year)
+            ChartMode.BY_YEAR -> stats.yearlyMinutes.associate { it.year to it.pages }
+        },
+        // Минуты в подписи столбика не читаются: 285 → «4.45».
+        format = ::formatDurationDot,
+    )
+}
+
+/**
+ * Графики сериалов: просмотрено эпизодов и минут.
+ *
+ * Как у фильмов, только величина другая: эпизоды вместо фильмов.
+ */
+@Composable
+private fun SeriesCharts(stats: SeriesStats, selection: ChartSelection) {
+    val periodLabel = periodLabel(selection)
+    val chartLabels = when (selection.mode) {
+        ChartMode.BY_MONTH -> monthLabels()
+        ChartMode.BY_YEAR -> yearsWithData(
+            stats.yearlyWatched.map { it.year },
+            stats.yearlyMinutes.map { it.year },
+        ).ifEmpty { listOf(selection.year) }.map { it.toString() }
+    }
+
+    ChartCard(
+        title = when (selection.mode) {
+            ChartMode.BY_MONTH -> stringResource(R.string.stats_chart_episodes_by_month, periodLabel)
+            ChartMode.BY_YEAR -> stringResource(R.string.stats_chart_episodes_by_year)
         },
         labels = chartLabels,
         scrollable = selection.mode == ChartMode.BY_YEAR,

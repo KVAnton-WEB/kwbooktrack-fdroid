@@ -135,7 +135,8 @@ class MovieRepository @Inject constructor(
     }
 
     /** Счётчик фильмов потоком — без загрузки строк. */
-    fun observeCount(): Flow<Int> = movieDao.observeCount()
+    fun observeCount(kind: MediaKind = MediaKind.MOVIE): Flow<Int> =
+        movieDao.observeCountByKind(kind.name)
 
     private fun withSearchKeys(movie: MovieEntity): MovieEntity = movie.copy(
         titleSearch = listOfNotNull(movie.title, movie.originalTitle)
