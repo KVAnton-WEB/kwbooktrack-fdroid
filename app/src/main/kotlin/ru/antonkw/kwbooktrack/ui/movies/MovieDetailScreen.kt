@@ -52,6 +52,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import ru.antonkw.kwbooktrack.R
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
@@ -69,6 +70,7 @@ import ru.antonkw.kwbooktrack.ui.common.markdownPreview
 import ru.antonkw.kwbooktrack.ui.common.MediaTagsSection
 import ru.antonkw.kwbooktrack.ui.common.PhotoGalleryDialog
 import ru.antonkw.kwbooktrack.ui.common.PhotoSource
+import ru.antonkw.kwbooktrack.ui.series.SeriesSeasonsSection
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -110,7 +112,17 @@ fun MovieDetailScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.movie_detail_title)) },
+                title = {
+                    Text(
+                        stringResource(
+                            if (state.movie?.kind == MediaKind.SERIES) {
+                                R.string.series_detail_title
+                            } else {
+                                R.string.movie_detail_title
+                            },
+                        ),
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -250,6 +262,16 @@ fun MovieDetailScreen(
             MovieFieldRow(R.string.movie_field_url, movie.url)
 
             ExtraFieldsSection(movie.extraFields)
+
+            // Сезоны и эпизоды — только у сериала.
+            state.seriesProgress?.let { progress ->
+                SeriesSeasonsSection(
+                    progress = progress,
+                    seasons = state.seasons,
+                    onSetProgress = viewModel::setProgress,
+                    onClearProgress = viewModel::clearProgress,
+                )
+            }
 
             val plot = movie.plot
             if (!plot.isNullOrBlank()) {

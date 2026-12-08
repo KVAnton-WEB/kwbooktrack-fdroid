@@ -26,6 +26,7 @@ import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.NoteRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.repository.TagRepository
 import ru.antonkw.kwbooktrack.data.time.toDayMs
 import java.time.LocalDate
@@ -111,6 +112,7 @@ class MovieDetailWatchDateTest {
         PhotoRepository(db.photoDao(), NoOpPhotoStorage),
         TagRepository(db.tagDao()),
         mediaDates,
+        SeriesRepository(db.seriesDao(), db),
         db,
     )
 }

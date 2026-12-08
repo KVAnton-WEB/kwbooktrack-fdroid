@@ -36,7 +36,7 @@ object Routes {
     const val MOVIE_DETAIL = "movies/{movieId}"
     const val ADD_MOVIE = "movies/new"
     const val EDIT_MOVIE = "movies/{movieId}/edit"
-    const val SERIES_DETAIL = "series/{seriesId}"
+    const val SERIES_DETAIL = "series/{seriesId}?kind={kind}"
 
     /**
      * Сериалы — те же экраны, что и у фильма, но с видом записи `kind`.
@@ -64,6 +64,7 @@ object Routes {
     fun seriesDetail(seriesId: Long) = "series/$seriesId"
     fun editBook(bookId: Long) = "books/$bookId/edit"
     fun editMovie(movieId: Long) = "movies/$movieId/edit"
+    fun editSeries(seriesId: Long) = "series/$seriesId/edit"
 
     fun noteEditor(mediaId: Long, mediaType: MediaType, kind: NoteKind = NoteKind.NOTE): String =
         "notes/new/$mediaId/${mediaType.name}?kind=${kind.name}"
@@ -141,6 +142,29 @@ fun KwBooktrackNavHost() {
             ),
         ) {
             MovieEditScreen(onBack = { navController.popBackStack() })
+        }
+        composable(
+            route = Routes.SERIES_DETAIL,
+            arguments = listOf(
+                navArgument("seriesId") { type = NavType.LongType },
+                navArgument("kind") {
+                    type = NavType.StringType
+                    defaultValue = MediaKind.SERIES.name
+                },
+            ),
+        ) {
+            MovieDetailScreen(
+                onBack = { navController.popBackStack() },
+                onEditMovie = { seriesId -> navController.navigate(Routes.editSeries(seriesId)) },
+                onOpenNote = { noteId -> navController.navigate(Routes.noteDetail(noteId)) },
+                onAddNote = { seriesId ->
+                    navController.navigate(Routes.noteEditor(seriesId, MediaType.SERIALS))
+                },
+                onAddReview = { seriesId ->
+                    navController.navigate(Routes.noteEditorReview(seriesId, MediaType.SERIALS))
+                },
+                onDeleted = { navController.popBackStack() },
+            )
         }
         composable(Routes.STATS) {
             StatisticsScreen(onBack = { navController.popBackStack() })

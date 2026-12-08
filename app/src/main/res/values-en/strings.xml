@@ -423,6 +423,13 @@
     <string name="series_edit_title">Edit series</string>
     <string name="series_add_title">New series</string>
     <string name="series_seasons_title">Seasons and episodes</string>
+    <string name="series_progress_summary">%1$d seasons · %2$d episodes</string>
+    <string name="series_progress_current">S%1$dE%2$d</string>
+    <string name="series_season_fallback">Season %1$d</string>
+    <string name="series_episode_stopped_here">stopped here</string>
+    <string name="series_episode_watched">Watched</string>
+    <string name="series_action_reset_progress">Reset progress</string>
+    <string name="series_detail_title">Series</string>
     <string name="series_field_season_number">Season number</string>
     <string name="series_field_season_title">Season title</string>
     <string name="series_field_episode_number">Episode number</string>

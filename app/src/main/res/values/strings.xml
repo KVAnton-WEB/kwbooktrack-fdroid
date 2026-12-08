@@ -426,6 +426,13 @@
     <string name="series_edit_title">Редактирование сериала</string>
     <string name="series_add_title">Новый сериал</string>
     <string name="series_seasons_title">Сезоны и эпизоды</string>
+    <string name="series_progress_summary">%1$d сезонов · %2$d эпизодов</string>
+    <string name="series_progress_current">S%1$dE%2$d</string>
+    <string name="series_season_fallback">Сезон %1$d</string>
+    <string name="series_episode_stopped_here">здесь остановился</string>
+    <string name="series_episode_watched">Просмотрено</string>
+    <string name="series_action_reset_progress">Сбросить прогресс</string>
+    <string name="series_detail_title">Сериал</string>
     <string name="series_field_season_number">Номер сезона</string>
     <string name="series_field_season_title">Название сезона</string>
     <string name="series_field_episode_number">Номер эпизода</string>
