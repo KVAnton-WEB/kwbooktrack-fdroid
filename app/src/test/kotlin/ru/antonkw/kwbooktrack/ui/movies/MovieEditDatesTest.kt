@@ -20,8 +20,10 @@ import ru.antonkw.kwbooktrack.data.NoOpCoverStorage
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.SaveMovieUseCase
+import ru.antonkw.kwbooktrack.data.repository.SaveSeriesUseCase
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.time.toDayMs
 import java.time.LocalDate
 
@@ -36,6 +38,7 @@ class MovieEditDatesTest {
     private lateinit var db: ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
     private lateinit var movies: MovieRepository
     private lateinit var mediaDates: MediaDateRepository
+    private lateinit var seriesRepository: SeriesRepository
     private val dispatcher = StandardTestDispatcher()
 
     @Before
@@ -48,6 +51,7 @@ class MovieEditDatesTest {
             PhotoRepository(db.photoDao(), ru.antonkw.kwbooktrack.data.NoOpPhotoStorage),
         )
         mediaDates = MediaDateRepository(db.mediaDateDao())
+        seriesRepository = SeriesRepository(db.seriesDao(), db)
     }
 
     @After
@@ -151,6 +155,8 @@ class MovieEditDatesTest {
         movies,
         mediaDates,
         SaveMovieUseCase(db, movies, mediaDates),
+        SaveSeriesUseCase(db, movies, seriesRepository, mediaDates),
+        seriesRepository,
         ApplicationProvider.getApplicationContext(),
         NoOpCoverStorage,
     )
@@ -160,6 +166,8 @@ class MovieEditDatesTest {
         movies,
         mediaDates,
         SaveMovieUseCase(db, movies, mediaDates),
+        SaveSeriesUseCase(db, movies, seriesRepository, mediaDates),
+        seriesRepository,
         ApplicationProvider.getApplicationContext(),
         NoOpCoverStorage,
     )

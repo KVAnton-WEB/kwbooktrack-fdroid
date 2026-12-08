@@ -6,6 +6,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.ui.about.AboutScreen
@@ -35,6 +36,16 @@ object Routes {
     const val MOVIE_DETAIL = "movies/{movieId}"
     const val ADD_MOVIE = "movies/new"
     const val EDIT_MOVIE = "movies/{movieId}/edit"
+    const val SERIES_DETAIL = "series/{seriesId}"
+
+    /**
+     * Сериалы — те же экраны, что и у фильма, но с видом записи `kind`.
+     *
+     * Вид едет в маршруте: редактор один на фильм и сериал, и без `kind`
+     * он не знал бы, что сохранять.
+     */
+    const val ADD_SERIES = "series/new?kind={kind}"
+    const val EDIT_SERIES = "series/{seriesId}/edit?kind={kind}"
 
     /**
      * Один маршрут на редактор заметки. Тип (заметка/цитата/рецензия) —
@@ -50,6 +61,7 @@ object Routes {
 
     fun bookDetail(bookId: Long) = "books/$bookId"
     fun movieDetail(movieId: Long) = "movies/$movieId"
+    fun seriesDetail(seriesId: Long) = "series/$seriesId"
     fun editBook(bookId: Long) = "books/$bookId/edit"
     fun editMovie(movieId: Long) = "movies/$movieId/edit"
 
@@ -104,6 +116,29 @@ fun KwBooktrackNavHost() {
         composable(
             route = Routes.EDIT_MOVIE,
             arguments = listOf(navArgument("movieId") { type = NavType.LongType }),
+        ) {
+            MovieEditScreen(onBack = { navController.popBackStack() })
+        }
+        composable(
+            route = Routes.ADD_SERIES,
+            arguments = listOf(
+                navArgument("kind") {
+                    type = NavType.StringType
+                    defaultValue = MediaKind.SERIES.name
+                },
+            ),
+        ) {
+            MovieEditScreen(onBack = { navController.popBackStack() })
+        }
+        composable(
+            route = Routes.EDIT_SERIES,
+            arguments = listOf(
+                navArgument("seriesId") { type = NavType.LongType },
+                navArgument("kind") {
+                    type = NavType.StringType
+                    defaultValue = MediaKind.SERIES.name
+                },
+            ),
         ) {
             MovieEditScreen(onBack = { navController.popBackStack() })
         }

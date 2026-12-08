@@ -48,6 +48,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import ru.antonkw.kwbooktrack.R
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.ui.common.DatePickerField
 import java.io.File
 
@@ -95,6 +96,7 @@ fun MovieEditScreen(
     // Неверная дата — показываем и не закрываем форму: фильм не записан.
     val errorMessage = when (state.error) {
         MovieEditError.INVALID_DATE -> stringResource(R.string.error_invalid_date)
+        MovieEditError.INVALID_SEASON -> stringResource(R.string.series_error_invalid_season)
         null -> null
     }
     // Ключ — и nonce: повторный Save с той же ошибкой обязан показать
@@ -137,7 +139,13 @@ fun MovieEditScreen(
                 title = {
                     Text(
                         stringResource(
-                            if (viewModel.isEditing) R.string.movie_edit_title else R.string.movie_add_title,
+                            when {
+                                state.kind == MediaKind.SERIES && viewModel.isEditing ->
+                                    R.string.series_edit_title
+                                state.kind == MediaKind.SERIES -> R.string.series_add_title
+                                viewModel.isEditing -> R.string.movie_edit_title
+                                else -> R.string.movie_add_title
+                            },
                         ),
                     )
                 },
@@ -274,6 +282,138 @@ fun MovieEditScreen(
                 )
                 Text(stringResource(R.string.movie_field_downloaded))
             }
+            // Сезоны и эпизоды — только у сериала.
+            if (state.kind == MediaKind.SERIES) {
+                SeriesSeasonsForm(
+                    seasons = state.seasons,
+                    onAddSeason = viewModel::addSeason,
+                    onRemoveSeason = viewModel::removeSeason,
+                    onSeasonNumber = viewModel::setSeasonNumber,
+                    onSeasonTitle = viewModel::setSeasonTitle,
+                    onAddEpisode = viewModel::addEpisode,
+                    onRemoveEpisode = viewModel::removeEpisode,
+                    onEpisodeNumber = viewModel::setEpisodeNumber,
+                    onEpisodeTitle = viewModel::setEpisodeTitle,
+                    onEpisodeOriginalTitle = viewModel::setEpisodeOriginalTitle,
+                    onEpisodeDuration = viewModel::setEpisodeDuration,
+                    onEpisodeAirDate = viewModel::setEpisodeAirDate,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Сезоны и эпизоды сериала — раздел формы.
+ *
+ * Сезон без эпизодов допустим: пользователь может завести сезон и добавить
+ * эпизоды позже.
+ */
+@Composable
+private fun SeriesSeasonsForm(
+    seasons: List<SeasonForm>,
+    onAddSeason: () -> Unit,
+    onRemoveSeason: (Int) -> Unit,
+    onSeasonNumber: (Int, String) -> Unit,
+    onSeasonTitle: (Int, String) -> Unit,
+    onAddEpisode: (Int) -> Unit,
+    onRemoveEpisode: (Int, Int) -> Unit,
+    onEpisodeNumber: (Int, Int, String) -> Unit,
+    onEpisodeTitle: (Int, Int, String) -> Unit,
+    onEpisodeOriginalTitle: (Int, Int, String) -> Unit,
+    onEpisodeDuration: (Int, Int, String) -> Unit,
+    onEpisodeAirDate: (Int, Int, String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.series_seasons_title),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        seasons.forEachIndexed { seasonIndex, season ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = season.number,
+                        onValueChange = { onSeasonNumber(seasonIndex, it) },
+                        label = { Text(stringResource(R.string.series_field_season_number)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { onRemoveSeason(seasonIndex) }) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.action_cancel),
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = season.title,
+                    onValueChange = { onSeasonTitle(seasonIndex, it) },
+                    label = { Text(stringResource(R.string.series_field_season_title)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                season.episodes.forEachIndexed { episodeIndex, episode ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = episode.number,
+                                onValueChange = { onEpisodeNumber(seasonIndex, episodeIndex, it) },
+                                label = { Text(stringResource(R.string.series_field_episode_number)) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { onRemoveEpisode(seasonIndex, episodeIndex) }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.action_cancel),
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = episode.title,
+                            onValueChange = { onEpisodeTitle(seasonIndex, episodeIndex, it) },
+                            label = { Text(stringResource(R.string.series_field_episode_title)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = episode.originalTitle,
+                            onValueChange = { onEpisodeOriginalTitle(seasonIndex, episodeIndex, it) },
+                            label = {
+                                Text(stringResource(R.string.series_field_episode_original_title))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = episode.duration,
+                            onValueChange = { onEpisodeDuration(seasonIndex, episodeIndex, it) },
+                            label = { Text(stringResource(R.string.series_field_episode_duration)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        DatePickerField(
+                            value = episode.airDate,
+                            onValueChange = { onEpisodeAirDate(seasonIndex, episodeIndex, it) },
+                            label = stringResource(R.string.series_field_episode_air_date),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                TextButton(onClick = { onAddEpisode(seasonIndex) }) {
+                    Text(stringResource(R.string.action_add_episode))
+                }
+            }
+        }
+        TextButton(onClick = onAddSeason) {
+            Text(stringResource(R.string.action_add_season))
         }
     }
 }

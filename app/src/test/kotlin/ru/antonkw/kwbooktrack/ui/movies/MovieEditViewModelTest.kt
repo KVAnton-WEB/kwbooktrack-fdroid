@@ -23,8 +23,10 @@ import ru.antonkw.kwbooktrack.data.db.entity.MediaSource
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.SaveMovieUseCase
+import ru.antonkw.kwbooktrack.data.repository.SaveSeriesUseCase
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.snapshot.ExtraField
 
 @RunWith(RobolectricTestRunner::class)
@@ -33,6 +35,7 @@ class MovieEditViewModelTest {
     private lateinit var db: KwBooktrackDatabase
     private lateinit var movies: MovieRepository
     private lateinit var mediaDates: MediaDateRepository
+    private lateinit var seriesRepository: SeriesRepository
     private val dispatcher = StandardTestDispatcher()
 
     @Before
@@ -45,6 +48,7 @@ class MovieEditViewModelTest {
             PhotoRepository(db.photoDao(), NoOpPhotoStorage),
         )
         mediaDates = MediaDateRepository(db.mediaDateDao())
+        seriesRepository = SeriesRepository(db.seriesDao(), db)
     }
 
     @After
@@ -128,6 +132,8 @@ class MovieEditViewModelTest {
         movies,
         mediaDates,
         SaveMovieUseCase(db, movies, mediaDates),
+        SaveSeriesUseCase(db, movies, seriesRepository, mediaDates),
+        seriesRepository,
         ApplicationProvider.getApplicationContext(),
         NoOpCoverStorage,
     )
@@ -137,6 +143,8 @@ class MovieEditViewModelTest {
         movies,
         mediaDates,
         SaveMovieUseCase(db, movies, mediaDates),
+        SaveSeriesUseCase(db, movies, seriesRepository, mediaDates),
+        seriesRepository,
         ApplicationProvider.getApplicationContext(),
         NoOpCoverStorage,
     )
