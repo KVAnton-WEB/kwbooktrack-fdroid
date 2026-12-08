@@ -5,6 +5,7 @@ import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.snapshot.BookSnapshot
 import ru.antonkw.kwbooktrack.data.snapshot.MovieSnapshot
+import ru.antonkw.kwbooktrack.data.snapshot.SeriesSnapshot
 import ru.antonkw.kwbooktrack.data.snapshot.ExtraField
 import ru.antonkw.kwbooktrack.data.snapshot.NoteSnapshot
 import ru.antonkw.kwbooktrack.data.snapshot.PhotoSnapshot
@@ -28,6 +29,13 @@ data class TcEntry(
 /** Запись фильма для экспорта. */
 data class TcMovieEntry(
     val snapshot: MovieSnapshot,
+    /** Имя файла обложки в архиве (`{md5}.{ext}`) — без пути `images/`. */
+    val coverArchiveName: String? = null,
+)
+
+/** Запись сериала для экспорта. */
+data class TcSeriesEntry(
+    val snapshot: SeriesSnapshot,
     /** Имя файла обложки в архиве (`{md5}.{ext}`) — без пути `images/`. */
     val coverArchiveName: String? = null,
 )
@@ -80,6 +88,24 @@ object TellicoXmlWriter {
         xml.append(" <collection title=\"kwbooktrack\" type=\"3\">\n")
         writeMovieFields(xml, entries)
         entries.forEachIndexed { index, entry -> writeMovieEntry(xml, entry, index + 1) }
+        writeImages(xml, entries.map { it.coverArchiveName })
+        xml.append(" </collection>\n")
+        xml.append("</tellico>\n")
+        return xml.toString()
+    }
+
+    /**
+     * Коллекция сериалов — `type="3"`, как у фильмов.
+     *
+     * Свои поля сериала (`сезонов`, `эпизодов`, таблица `эпизоды`) объявлены
+     * обязательно: Tellico молча выбрасывает значения необъявленных полей.
+     */
+    fun writeSeries(entries: List<TcSeriesEntry>): String {
+        val xml = StringBuilder()
+        header(xml)
+        xml.append(" <collection title=\"kwbooktrack\" type=\"3\">\n")
+        writeSeriesFields(xml, entries)
+        entries.forEachIndexed { index, entry -> writeSeriesEntry(xml, entry, index + 1) }
         writeImages(xml, entries.map { it.coverArchiveName })
         xml.append(" </collection>\n")
         xml.append("</tellico>\n")
@@ -333,6 +359,88 @@ object TellicoXmlWriter {
         }
 
         xml.append("  </entry>\n")
+    }
+
+    /** `<fields>` коллекции сериалов: поля видео плюс свои поля сериала. */
+    private fun writeSeriesFields(xml: StringBuilder, entries: List<TcSeriesEntry>) {
+        xml.append("  <fields>\n")
+        movieFields.forEach { writeField(xml, it) }
+        ownMovieFields.forEach { writeField(xml, it) }
+        seriesFields.forEach { writeField(xml, it) }
+        foreignFields(
+            entries.map { it.snapshot.extraFields },
+            known = TellicoFields.MOVIE_KNOWN + SERIES_FIELD_NAMES,
+            skipBuiltins = false,
+        ).forEach { (name, extra) ->
+            writeField(xml, FieldDef(name = name, title = extra.title, type = 1, category = "Общее"))
+        }
+        xml.append("  </fields>\n")
+    }
+
+    /** Запись сериала в коллекции `type="3"`. */
+    private fun writeSeriesEntry(xml: StringBuilder, entry: TcSeriesEntry, id: Int) {
+        val snapshot = entry.snapshot
+        val series = snapshot.series
+        xml.append("  <entry id=\"$id\">\n")
+
+        element(xml, "title", series.title)
+        series.originalTitle?.let { element(xml, "оригинальное-название", it) }
+        series.year?.let { element(xml, "year", it.toString()) }
+        container(xml, "genre", splitValues(series.genre))
+        container(xml, "nationality", splitValues(series.nationality))
+        container(xml, "director", splitValues(series.director))
+        series.durationMin?.let { element(xml, "running-time", it.toString()) }
+        series.rating?.takeIf { it in 1..5 }?.let { element(xml, "rating", it.toString()) }
+        entry.coverArchiveName?.let { element(xml, "cover", it) }
+        series.plot?.let { element(xml, "plot", it) }
+        series.comments?.let { element(xml, "comments", it) }
+        series.url?.let { element(xml, "кинопоиск", it) }
+        if (series.isDownloaded) element(xml, "скачан", "true")
+        dateTime(xml, "cdate", series.createdAt)
+        dateTime(xml, "mdate", series.updatedAt)
+
+        // Свои поля сериала: сколько сезонов, сколько эпизодов, где остановились.
+        val watched = snapshot.watches.map { it.seasonNumber to it.episodeNumber }.toSet()
+        val episodeRows = snapshot.seasons.flatMap { season ->
+            season.episodes.map { episode ->
+                row(
+                    listOf(
+                        season.number.toString(),
+                        episode.number.toString(),
+                        episode.title.orEmpty(),
+                        episode.originalTitle.orEmpty(),
+                        episode.durationMin?.toString().orEmpty(),
+                        episode.airDate?.let { it.toDayDate().toString() }.orEmpty(),
+                        if ((season.number to episode.number) in watched) "да" else "",
+                    ),
+                )
+            }
+        }
+        element(xml, "сезонов", snapshot.seasons.size.toString())
+        element(xml, "эпизодов", episodeRows.size.toString())
+        element(xml, "просмотрено-эпизодов", watched.size.toString())
+        progressText(snapshot)?.let { element(xml, "прогресс", it) }
+        table(xml, "эпизоды", episodeRows)
+
+        container(xml, "теги", snapshot.tags)
+        table(xml, "цитаты", quoteRows(snapshot.notes))
+        table(xml, "заметки", noteRows(snapshot.notes))
+        table(xml, "фото-заметок", photoRows(snapshot.photos))
+        reviewText(snapshot.notes)?.let { element(xml, "рецензия", it) }
+
+        snapshot.extraFields.forEach { (name, extra) ->
+            writeExtra(xml, name, extra, "pur_price", null)
+        }
+
+        xml.append("  </entry>\n")
+    }
+
+    /** Где остановились: максимум по паре (сезон, эпизод) — «S2E5». */
+    private fun progressText(snapshot: SeriesSnapshot): String? {
+        val current = snapshot.watches.maxWithOrNull(
+            compareBy({ it.seasonNumber }, { it.episodeNumber }),
+        )
+        return current?.let { "S${it.seasonNumber}E${it.episodeNumber}" }
     }
 
     /**
@@ -665,6 +773,28 @@ object TellicoXmlWriter {
         ),
     )
 
+    /** Наши поля сериала: сезоны, эпизоды и прогресс. */
+    private val seriesFields: List<FieldDef> = listOf(
+        ownField("сезонов", type = 6, category = "Сериал", title = "Сезонов"),
+        ownField("эпизодов", type = 6, category = "Сериал", title = "Эпизодов"),
+        ownField(
+            "просмотрено-эпизодов", type = 6, category = "Сериал",
+            title = "Просмотрено эпизодов",
+        ),
+        ownField("прогресс", type = 1, category = "Сериал", title = "Прогресс"),
+        ownField(
+            "эпизоды", type = 2, flags = 1, category = "Сериал", columns = 7,
+            columnTitles = listOf(
+                "сезон", "эпизод", "название", "оригинальное название",
+                "длительность", "дата выхода", "просмотрено",
+            ),
+            title = "Эпизоды",
+        ),
+    )
+
+    /** Имена наших полей сериала — чтобы чужие поля с такими именами не дублировались. */
+    private val SERIES_FIELD_NAMES = setOf("сезонов", "эпизодов", "просмотрено-эпизодов", "прогресс", "эпизоды")
+
     /** Поле Tellico для видео: заголовок — из словаря полей коллекции фильмов. */
     private fun movieStd(
         name: String,
@@ -746,9 +876,11 @@ object TellicoXmlWriter {
         format: Int = 4,
         columns: Int? = null,
         columnTitles: List<String> = emptyList(),
+        /** Заголовок поля — для полей сериала, которых нет в словаре Tellico. */
+        title: String? = null,
     ) = FieldDef(
         name = name,
-        title = TellicoFields.TITLE.getValue(name),
+        title = title ?: TellicoFields.TITLE.getValue(name),
         type = type,
         category = category,
         flags = flags,
