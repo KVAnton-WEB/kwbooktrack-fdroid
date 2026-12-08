@@ -110,6 +110,7 @@ fun LibraryScreen(
     val mediaType by viewModel.currentMediaType.collectAsStateWithLifecycle()
     val bookFilter by viewModel.currentBookFilter.collectAsStateWithLifecycle()
     val movieFilter by viewModel.currentMovieFilter.collectAsStateWithLifecycle()
+    val seriesFilter by viewModel.currentSeriesFilter.collectAsStateWithLifecycle()
     val period by viewModel.currentPeriod.collectAsStateWithLifecycle()
     val filter by viewModel.currentFilter.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -138,15 +139,16 @@ fun LibraryScreen(
     val scanPrompt = stringResource(R.string.scan_prompt)
     // Набор вариантов фильтра «Тип» — свой для каждого типа носителя.
     val isMovies = mediaType == MediaType.MOVIES
-    val filterOptions = if (isMovies) {
-        MovieFilterType.entries.map { stringResource(it.labelRes) }
-    } else {
-        BookFilterType.entries.map { stringResource(it.labelRes) }
+    val isSeries = mediaType == MediaType.SERIALS
+    val filterOptions = when {
+        isSeries -> SeriesFilterType.entries.map { stringResource(it.labelRes) }
+        isMovies -> MovieFilterType.entries.map { stringResource(it.labelRes) }
+        else -> BookFilterType.entries.map { stringResource(it.labelRes) }
     }
-    val selectedFilterLabel = if (isMovies) {
-        stringResource(movieFilter.labelRes)
-    } else {
-        stringResource(bookFilter.labelRes)
+    val selectedFilterLabel = when {
+        isSeries -> stringResource(seriesFilter.labelRes)
+        isMovies -> stringResource(movieFilter.labelRes)
+        else -> stringResource(bookFilter.labelRes)
     }
 
     Scaffold(
@@ -187,7 +189,11 @@ fun LibraryScreen(
                 Icon(
                     Icons.Filled.Add,
                     contentDescription = stringResource(
-                        if (isMovies) R.string.cd_add_movie else R.string.cd_add_book,
+                        when {
+                            isSeries -> R.string.cd_add_series
+                            isMovies -> R.string.cd_add_movie
+                            else -> R.string.cd_add_book
+                        },
                     ),
                 )
             }
@@ -208,8 +214,8 @@ fun LibraryScreen(
                                 Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_clear_query))
                             }
                         }
-                        // Сканер ISBN — только для книг: у фильма ISBN нет.
-                        if (!isMovies) {
+                        // Сканер ISBN — только для книг: у фильма и сериала ISBN нет.
+                        if (!isMovies && !isSeries) {
                             IconButton(onClick = {
                                 val act = context as? Activity ?: return@IconButton
                                 val options = ScanOptions().apply {
@@ -230,7 +236,11 @@ fun LibraryScreen(
                 placeholder = {
                     Text(
                         stringResource(
-                            if (isMovies) R.string.search_hint_movies else R.string.search_hint,
+                            when {
+                                isSeries -> R.string.search_hint_series
+                                isMovies -> R.string.search_hint_movies
+                                else -> R.string.search_hint
+                            },
                         ),
                     )
                 },
@@ -270,10 +280,10 @@ fun LibraryScreen(
                     selectedLabel = selectedFilterLabel,
                     options = filterOptions,
                     onSelected = { idx ->
-                        if (isMovies) {
-                            viewModel.setMovieFilter(MovieFilterType.entries[idx])
-                        } else {
-                            viewModel.setBookFilter(BookFilterType.entries[idx])
+                        when {
+                            isSeries -> viewModel.setSeriesFilter(SeriesFilterType.entries[idx])
+                            isMovies -> viewModel.setMovieFilter(MovieFilterType.entries[idx])
+                            else -> viewModel.setBookFilter(BookFilterType.entries[idx])
                         }
                     },
                     modifier = Modifier.weight(1f),
@@ -308,11 +318,12 @@ fun LibraryScreen(
                             Text(
                                 text = when {
                                     !query.isBlank() -> stringResource(R.string.empty_search, query)
-                                    filter.isActive -> if (isMovies) {
-                                        stringResource(R.string.empty_no_matches_movies)
-                                    } else {
-                                        stringResource(R.string.empty_no_matches)
+                                    filter.isActive -> when {
+                                        isSeries -> stringResource(R.string.empty_no_matches_series)
+                                        isMovies -> stringResource(R.string.empty_no_matches_movies)
+                                        else -> stringResource(R.string.empty_no_matches)
                                     }
+                                    isSeries -> stringResource(R.string.empty_library_series)
                                     isMovies -> stringResource(R.string.empty_library_movies)
                                     else -> stringResource(R.string.empty_library)
                                 },
@@ -379,6 +390,14 @@ fun LibraryScreen(
                                                                 .weight(1f)
                                                                 .fillMaxHeight(),
                                                         )
+                                                        is LibraryItem.Series -> SeriesCoverCard(
+                                                            item = item,
+                                                            coverHeight = coverHeight,
+                                                            onClick = { onMediaClick(MediaType.SERIALS, item.id) },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .fillMaxHeight(),
+                                                        )
                                                     }
                                                 }
                                                 repeat(3 - row.size) {
@@ -404,6 +423,9 @@ fun LibraryScreen(
                                             }
                                             is LibraryItem.Movie -> MovieListCard(item) {
                                                 onMediaClick(MediaType.MOVIES, item.id)
+                                            }
+                                            is LibraryItem.Series -> SeriesListCard(item) {
+                                                onMediaClick(MediaType.SERIALS, item.id)
                                             }
                                         }
                                     }
@@ -755,9 +777,129 @@ private fun MovieCoverCard(
     }
 }
 
+/** Сериал в списке: обложка, название и прогресс «S2E5 · 12/62». */
 @Composable
-private fun CenterBox(content: @Composable () -> Unit) {
-    Box(
+private fun SeriesListCard(item: LibraryItem.Series, onClick: () -> Unit) {
+    val series = item.movie
+    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            CoverImage(
+                path = series.coverPath,
+                heightDp = 64,
+                modifier = Modifier.padding(end = 12.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = series.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = seriesProgressText(item)
+                if (meta != null) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                SeriesProgressBar(item)
+            }
+        }
+    }
+}
+
+/** Сериал в плитке: обложка, название и полоса прогресса. */
+@Composable
+private fun SeriesCoverCard(
+    item: LibraryItem.Series,
+    coverHeight: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val series = item.movie
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxHeight()) {
+            CoverImage(
+                path = series.coverPath,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(coverHeight),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(8.dp),
+            ) {
+                Text(
+                    text = series.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = seriesProgressText(item)
+                if (meta != null) {
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            SeriesProgressBar(item)
+        }
+    }
+}
+
+/** Прогресс сериала строкой: «S2E5 · 12/62». */
+@Composable
+private fun seriesProgressText(item: LibraryItem.Series): String? {
+    val season = item.currentSeason
+    val episode = item.currentEpisode
+    if (season == null || episode == null) return null
+    return stringResource(
+        R.string.series_list_progress,
+        season,
+        episode,
+        item.watchedEpisodes,
+        item.totalEpisodes,
+    )
+}
+
+/** Полоса прогресса сериала — по просмотренным эпизодам. */
+@Composable
+private fun SeriesProgressBar(item: LibraryItem.Series) {
+    if (item.totalEpisodes <= 0) {
+        // Пустое место под полосу, чтобы плитки стояли на одной высоте.
+        Spacer(modifier = Modifier.height(6.dp))
+        return
+    }
+    val percent = item.watchedEpisodes * 100 / item.totalEpisodes
+    if (percent > 0) {
+        LinearProgressIndicator(
+            progress = { percent / 100f },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp),
+            color = MaterialTheme.colorScheme.tertiary,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+        )
+    } else {
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun CenterBox(content: @Composable () -> Unit) {    Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {

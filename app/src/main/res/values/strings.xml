@@ -383,11 +383,16 @@
     <string name="media_type_movies">Фильмы</string>
     <string name="media_type_series">Сериалы</string>
     <string name="cd_add_movie">Добавить фильм</string>
+    <string name="cd_add_series">Добавить сериал</string>
     <string name="search_hint_movies">Название, режиссёр, актёр, тег…</string>
+    <string name="search_hint_series">Название, жанр, тег…</string>
     <string name="empty_no_matches_movies">Нет фильмов, подходящих под фильтр</string>
     <string name="empty_library_movies">В библиотеке пока нет фильмов</string>
+    <string name="empty_no_matches_series">Нет сериалов, подходящих под фильтр</string>
+    <string name="empty_library_series">В библиотеке пока нет сериалов</string>
     <string name="filter_watched">Просмотрено</string>
     <string name="filter_unwatched">Не просмотрено</string>
+    <string name="filter_watching">Смотрю</string>
     <!-- Длительность фильма человекочитаемо: часы и минуты. -->
     <string name="duration_minutes">%1$dмин</string>
     <string name="duration_hours">%1$dч</string>
@@ -433,6 +438,7 @@
     <string name="series_episode_watched">Просмотрено</string>
     <string name="series_action_reset_progress">Сбросить прогресс</string>
     <string name="series_detail_title">Сериал</string>
+    <string name="series_list_progress">S%1$dE%2$d · %3$d/%4$d</string>
     <string name="series_field_season_number">Номер сезона</string>
     <string name="series_field_season_title">Название сезона</string>
     <string name="series_field_episode_number">Номер эпизода</string>

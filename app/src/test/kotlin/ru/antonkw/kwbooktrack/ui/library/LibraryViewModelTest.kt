@@ -68,6 +68,7 @@ class LibraryViewModelTest {
     ) = LibraryViewModel(
         repository, movies, sessionRepository, mediaDates, mediaTypeStore, saved,
         ru.antonkw.kwbooktrack.data.repository.TagRepository(db.tagDao()),
+        ru.antonkw.kwbooktrack.data.repository.SeriesRepository(db.seriesDao(), db),
     ).also {
         TestViewModels.track(it)
     }
@@ -319,6 +320,7 @@ class LibraryViewModelTest {
         when (it) {
             is LibraryItem.Book -> it.book.title
             is LibraryItem.Movie -> it.movie.title
+            is LibraryItem.Series -> it.movie.title
         }
     }
 

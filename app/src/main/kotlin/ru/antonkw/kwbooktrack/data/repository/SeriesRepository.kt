@@ -36,6 +36,9 @@ class SeriesRepository @Inject constructor(
     fun observeEpisodes(seriesId: Long): Flow<List<SeriesEpisodeEntity>> =
         seriesDao.observeEpisodes(seriesId)
 
+    /** Все эпизоды всех сериалов — счётчики «12 из 62» в списке. */
+    fun observeAllEpisodes(): Flow<List<SeriesEpisodeEntity>> = seriesDao.observeAllEpisodes()
+
     fun observeWatches(seriesId: Long): Flow<List<EpisodeWatchEntity>> =
         seriesDao.observeWatches(seriesId)
 

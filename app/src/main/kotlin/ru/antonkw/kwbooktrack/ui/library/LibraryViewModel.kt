@@ -23,9 +23,12 @@ import kotlinx.coroutines.flow.stateIn
 import ru.antonkw.kwbooktrack.R
 import ru.antonkw.kwbooktrack.data.db.entity.BookEntity
 import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
+import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.db.entity.ReadingSessionEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
 import ru.antonkw.kwbooktrack.data.media.MediaTypeStore
 import ru.antonkw.kwbooktrack.data.media.extrasOfType
 import ru.antonkw.kwbooktrack.data.media.mediaDates
@@ -35,6 +38,7 @@ import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.SessionRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.repository.TagRepository
 import ru.antonkw.kwbooktrack.data.time.toDayDate
 import ru.antonkw.kwbooktrack.ui.common.PeriodOption
@@ -63,7 +67,20 @@ enum class MovieFilterType(@StringRes val labelRes: Int) {
     UNWATCHED(R.string.filter_unwatched),
 }
 
-/** Запись списка: книга или фильм. */
+/**
+ * Фильтр «Тип» для сериалов — по прогрессу просмотра.
+ *
+ * Отдельный набор: у сериала нет даты просмотра, есть отметки просмотренных
+ * эпизодов.
+ */
+enum class SeriesFilterType(@StringRes val labelRes: Int) {
+    ALL(R.string.filter_all),
+    WATCHING(R.string.filter_watching),
+    WATCHED(R.string.filter_watched),
+    UNWATCHED(R.string.filter_unwatched),
+}
+
+/** Запись списка: книга, фильм или сериал. */
 sealed interface LibraryItem {
     val id: Long
 
@@ -78,6 +95,17 @@ sealed interface LibraryItem {
     data class Movie(val movie: MovieEntity) : LibraryItem {
         override val id: Long get() = movie.id
     }
+
+    /** Сериал: сколько эпизодов просмотрено и где остановились. */
+    data class Series(
+        val movie: MovieEntity,
+        val watchedEpisodes: Int,
+        val totalEpisodes: Int,
+        val currentSeason: Int?,
+        val currentEpisode: Int?,
+    ) : LibraryItem {
+        override val id: Long get() = movie.id
+    }
 }
 
 /**
@@ -90,6 +118,7 @@ data class LibraryFilterState(
     val period: PeriodOption = PeriodOption.allTime(),
     val bookType: BookFilterType = BookFilterType.ALL,
     val movieType: MovieFilterType = MovieFilterType.ALL,
+    val seriesType: SeriesFilterType = SeriesFilterType.ALL,
     /** Тип носителя, к которому относится содержимое списка. */
     val mediaType: MediaType = MediaType.BOOKS,
 ) {
@@ -104,7 +133,7 @@ data class LibraryFilterState(
         get() = !period.isAllTime || when (mediaType) {
             MediaType.BOOKS -> bookType != BookFilterType.ALL
             MediaType.MOVIES -> movieType != MovieFilterType.ALL
-            MediaType.SERIALS -> movieType != MovieFilterType.ALL
+            MediaType.SERIALS -> seriesType != SeriesFilterType.ALL
         }
 }
 
@@ -135,13 +164,20 @@ class LibraryViewModel @Inject constructor(
     private val mediaTypeStore: MediaTypeStore,
     private val savedStateHandle: SavedStateHandle,
     private val tagRepository: TagRepository,
+    private val seriesRepository: SeriesRepository,
 ) : ViewModel() {
 
     private val query = MutableStateFlow(savedStateHandle.get<String>(KEY_QUERY) ?: "")
     private val isGrid = MutableStateFlow(savedStateHandle.get<Boolean>(KEY_GRID) ?: false)
     private val bookFilter = MutableStateFlow(readBookFilter())
     private val movieFilter = MutableStateFlow(readMovieFilter())
+    private val seriesFilter = MutableStateFlow(readSeriesFilter())
     private val period = MutableStateFlow(readPeriod())
+
+    /** Фильтры по типу носителя — одним потоком: у combine пять аргументов. */
+    private val typeFilters = combine(bookFilter, movieFilter, seriesFilter) { bf, mf, sf ->
+        Triple(bf, mf, sf)
+    }
 
     /** Текущий тип носителя — общий для списка, календаря и статистики. */
     val currentMediaType: StateFlow<MediaType> = mediaTypeStore.type
@@ -175,6 +211,11 @@ class LibraryViewModel @Inject constructor(
         runCatching {
             MovieFilterType.valueOf(savedStateHandle.get<String>(KEY_MOVIE_FILTER) ?: MovieFilterType.ALL.name)
         }.getOrDefault(MovieFilterType.ALL)
+
+    private fun readSeriesFilter(): SeriesFilterType =
+        runCatching {
+            SeriesFilterType.valueOf(savedStateHandle.get<String>(KEY_SERIES_FILTER) ?: SeriesFilterType.ALL.name)
+        }.getOrDefault(SeriesFilterType.ALL)
 
     private fun attachProgress(
         books: List<BookEntity>,
@@ -247,11 +288,10 @@ class LibraryViewModel @Inject constructor(
 
     val uiState: StateFlow<LibraryUiState> = combine(
         query.debounce(150),
-        bookFilter,
-        movieFilter,
+        typeFilters,
         period,
         isGrid,
-    ) { q, bf, mf, p, grid -> Filters(q, bf, mf, p, grid) }
+    ) { q, tf, p, grid -> Filters(q, tf.first, tf.second, tf.third, p, grid) }
         .flatMapLatest { filters -> load(filters) }
         .onStart { emit(LibraryUiState.Loading) }
         .catch { e ->
@@ -284,15 +324,21 @@ class LibraryViewModel @Inject constructor(
                     tagMatchedOwners(tags, filters.query, type)
                 }
             }
-            if (type == MediaType.MOVIES) {
-                combine(
+            when (type) {
+                MediaType.MOVIES -> combine(
                     tagIds.flatMapLatest { ids ->
                         movieRepository.search(filters.query.trim(), ids)
                     },
                     mediaDateRepository.observeAll(),
                 ) { movies, dates -> movieItems(filters, movies, dates) }
-            } else {
-                combine(
+                MediaType.SERIALS -> combine(
+                    tagIds.flatMapLatest { ids ->
+                        movieRepository.search(filters.query.trim(), ids, MediaKind.SERIES)
+                    },
+                    seriesRepository.observeAllEpisodes(),
+                    seriesRepository.observeAllWatches(),
+                ) { series, episodes, watches -> seriesItems(filters, series, episodes, watches) }
+                MediaType.BOOKS -> combine(
                     tagIds.flatMapLatest { ids ->
                         bookRepository.search(filters.query.trim(), ids)
                     },
@@ -333,6 +379,69 @@ class LibraryViewModel @Inject constructor(
             filter = filterState(filters),
         )
 
+    /**
+     * Сериалы списка — с прогрессом.
+     *
+     * «Текущий» эпизод — максимум по паре `(сезон, эпизод)`: так же, как на
+     * карточке сериала.
+     */
+    private fun seriesItems(
+        filters: Filters,
+        series: List<MovieEntity>,
+        episodes: List<SeriesEpisodeEntity>,
+        watches: List<EpisodeWatchEntity>,
+    ): LibraryUiState {
+        val episodesBySeries = episodes.groupBy { it.seriesId }
+        val watchesBySeries = watches.groupBy { it.seriesId }
+        val items = series.map { movie ->
+            val seriesWatches = watchesBySeries[movie.id].orEmpty()
+            val current = seriesWatches.maxWithOrNull(
+                compareBy({ it.seasonNumber }, { it.episodeNumber }),
+            )
+            LibraryItem.Series(
+                movie = movie,
+                watchedEpisodes = seriesWatches.size,
+                totalEpisodes = episodesBySeries[movie.id].orEmpty().size,
+                currentSeason = current?.seasonNumber,
+                currentEpisode = current?.episodeNumber,
+            )
+        }
+        return LibraryUiState.Loaded(
+            items = applySeriesFilters(items, filters, watchesBySeries),
+            mediaType = MediaType.SERIALS,
+            query = filters.query,
+            isGrid = filters.isGrid,
+            filter = filterState(filters),
+        )
+    }
+
+    /**
+     * Фильтры сериалов: по прогрессу и по периоду.
+     *
+     * Период — по датам просмотренных эпизодов: у сериала нет своей даты
+     * просмотра, как у фильма.
+     */
+    private fun applySeriesFilters(
+        items: List<LibraryItem.Series>,
+        filters: Filters,
+        watchesBySeries: Map<Long, List<EpisodeWatchEntity>>,
+    ): List<LibraryItem.Series> =
+        items.filter { item ->
+            val typeOk = when (filters.seriesFilter) {
+                SeriesFilterType.ALL -> true
+                SeriesFilterType.WATCHING ->
+                    // Начат и ещё не закончен: у сериала без эпизодов
+                    // («0 из 0») законченность неизвестна — значит, смотрим.
+                    item.watchedEpisodes > 0 &&
+                        (item.totalEpisodes == 0 || item.watchedEpisodes < item.totalEpisodes)
+                SeriesFilterType.WATCHED ->
+                    item.totalEpisodes > 0 && item.watchedEpisodes >= item.totalEpisodes
+                SeriesFilterType.UNWATCHED -> item.watchedEpisodes == 0
+            }
+            val dates = watchesBySeries[item.id].orEmpty().map { it.watchedAt }
+            typeOk && filters.period.matchesAny(*dates.toTypedArray())
+        }
+
     /** Дополнительные даты владельцев — по id, для нужного типа носителя. */
     private fun extraDatesOf(
         dates: List<ru.antonkw.kwbooktrack.data.db.entity.MediaDateEntity>,
@@ -347,12 +456,13 @@ class LibraryViewModel @Inject constructor(
     val currentLayout: StateFlow<Boolean> = isGrid
     val currentBookFilter: StateFlow<BookFilterType> = bookFilter
     val currentMovieFilter: StateFlow<MovieFilterType> = movieFilter
+    val currentSeriesFilter: StateFlow<SeriesFilterType> = seriesFilter
     val currentPeriod: StateFlow<PeriodOption> = period
 
     /** Фильтры для показа: тип-специфичный фильтр берётся по текущему носителю. */
     val currentFilter: StateFlow<LibraryFilterState> =
-        combine(period, bookFilter, movieFilter, currentMediaType) { p, bf, mf, mt ->
-            LibraryFilterState(p, bf, mf, mt)
+        combine(period, typeFilters, currentMediaType) { p, tf, mt ->
+            LibraryFilterState(p, tf.first, tf.second, tf.third, mt)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryFilterState())
 
     fun setQuery(value: String) {
@@ -379,6 +489,11 @@ class LibraryViewModel @Inject constructor(
         savedStateHandle[KEY_MOVIE_FILTER] = value.name
     }
 
+    fun setSeriesFilter(value: SeriesFilterType) {
+        seriesFilter.value = value
+        savedStateHandle[KEY_SERIES_FILTER] = value.name
+    }
+
     fun setPeriod(option: PeriodOption) {
         period.value = option
         writePeriod(option)
@@ -386,10 +501,10 @@ class LibraryViewModel @Inject constructor(
 
     /** Сброс фильтров — только для текущего типа носителя. */
     fun clearFilters() {
-        if (currentMediaType.value == MediaType.MOVIES) {
-            movieFilter.value = MovieFilterType.ALL
-        } else {
-            bookFilter.value = BookFilterType.ALL
+        when (currentMediaType.value) {
+            MediaType.MOVIES -> movieFilter.value = MovieFilterType.ALL
+            MediaType.SERIALS -> seriesFilter.value = SeriesFilterType.ALL
+            else -> bookFilter.value = BookFilterType.ALL
         }
         setPeriod(PeriodOption.allTime())
     }
@@ -399,6 +514,7 @@ class LibraryViewModel @Inject constructor(
             filters.period,
             filters.bookFilter,
             filters.movieFilter,
+            filters.seriesFilter,
             currentMediaType.value,
         )
 
@@ -406,6 +522,7 @@ class LibraryViewModel @Inject constructor(
         query.value,
         bookFilter.value,
         movieFilter.value,
+        seriesFilter.value,
         period.value,
         isGrid.value,
     )
@@ -415,6 +532,7 @@ class LibraryViewModel @Inject constructor(
         val query: String,
         val bookFilter: BookFilterType,
         val movieFilter: MovieFilterType,
+        val seriesFilter: SeriesFilterType,
         val period: PeriodOption,
         val isGrid: Boolean,
     )
@@ -425,6 +543,7 @@ class LibraryViewModel @Inject constructor(
         private const val KEY_GRID = "isGrid"
         private const val KEY_BOOK_FILTER = "bookFilter"
         private const val KEY_MOVIE_FILTER = "movieFilter"
+        private const val KEY_SERIES_FILTER = "seriesFilter"
         private const val KEY_PERIOD_START = "periodStart"
         private const val KEY_PERIOD_WHOLE_YEAR = "periodWholeYear"
     }

@@ -84,17 +84,21 @@ fun KwBooktrackNavHost() {
             LibraryScreen(
                 onMediaClick = { mediaType, mediaId ->
                     navController.navigate(
-                        if (mediaType == MediaType.MOVIES) {
-                            Routes.movieDetail(mediaId)
-                        } else {
-                            Routes.bookDetail(mediaId)
+                        when (mediaType) {
+                            MediaType.MOVIES -> Routes.movieDetail(mediaId)
+                            MediaType.SERIALS -> Routes.seriesDetail(mediaId)
+                            else -> Routes.bookDetail(mediaId)
                         },
                     )
                 },
                 onOpenStats = { navController.navigate(Routes.STATS) },
                 onAddMedia = { mediaType ->
                     navController.navigate(
-                        if (mediaType == MediaType.MOVIES) Routes.ADD_MOVIE else Routes.ADD_BOOK,
+                        when (mediaType) {
+                            MediaType.MOVIES -> Routes.ADD_MOVIE
+                            MediaType.SERIALS -> Routes.ADD_SERIES
+                            else -> Routes.ADD_BOOK
+                        },
                     )
                 },
                 onOpenCalendar = { navController.navigate(Routes.CALENDAR) },

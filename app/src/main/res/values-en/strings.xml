@@ -380,11 +380,16 @@
     <string name="media_type_movies">Movies</string>
     <string name="media_type_series">Series</string>>
     <string name="cd_add_movie">Add movie</string>
+    <string name="cd_add_series">Add series</string>
     <string name="search_hint_movies">Title, director, actor, tag…</string>
+    <string name="search_hint_series">Title, genre, tag…</string>
     <string name="empty_no_matches_movies">No movies match the filter</string>
     <string name="empty_library_movies">No movies in the library yet</string>
+    <string name="empty_no_matches_series">No series match the filter</string>
+    <string name="empty_library_series">No series in the library yet</string>
     <string name="filter_watched">Watched</string>
     <string name="filter_unwatched">Not watched</string>
+    <string name="filter_watching">Watching</string>
     <!-- Movie duration, human readable: hours and minutes. -->
     <string name="duration_minutes">%1$dmin</string>
     <string name="duration_hours">%1$dh</string>
@@ -430,6 +435,7 @@
     <string name="series_episode_watched">Watched</string>
     <string name="series_action_reset_progress">Reset progress</string>
     <string name="series_detail_title">Series</string>
+    <string name="series_list_progress">S%1$dE%2$d · %3$d/%4$d</string>
     <string name="series_field_season_number">Season number</string>
     <string name="series_field_season_title">Season title</string>
     <string name="series_field_episode_number">Episode number</string>

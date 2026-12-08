@@ -25,6 +25,10 @@ interface SeriesDao {
     @Query("SELECT * FROM series_episodes WHERE series_id = :seriesId ORDER BY season_id, number")
     fun observeEpisodes(seriesId: Long): Flow<List<SeriesEpisodeEntity>>
 
+    /** Все эпизоды всех сериалов — счётчики в списке библиотеки. */
+    @Query("SELECT * FROM series_episodes")
+    fun observeAllEpisodes(): Flow<List<SeriesEpisodeEntity>>
+
     @Query(
         "SELECT * FROM series_episode_watches WHERE series_id = :seriesId " +
             "ORDER BY season_number, episode_number",
