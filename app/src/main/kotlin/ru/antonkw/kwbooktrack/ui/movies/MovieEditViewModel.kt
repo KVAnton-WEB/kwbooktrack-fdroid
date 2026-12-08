@@ -128,7 +128,7 @@ class MovieEditViewModel @Inject constructor(
      * В режиме правки перезаписывается после загрузки фильма: пустая форма
      * делала бы её «грязной» сразу.
      */
-    private var initialSnapshot: MovieEditState = MovieEditState(loading = isEditing)
+    private var initialSnapshot: MovieEditState = MovieEditState(loading = isEditing, kind = kind)
 
     /** Идёт запись фильма: повторное «Сохранить» до её конца — no-op. */
     private var saving = false

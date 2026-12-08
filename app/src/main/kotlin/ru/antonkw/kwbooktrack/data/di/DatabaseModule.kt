@@ -51,6 +51,7 @@ object DatabaseModule {
                 ru.antonkw.kwbooktrack.data.db.migration.Migrate12To13,
                 ru.antonkw.kwbooktrack.data.db.migration.Migrate13To14,
                 ru.antonkw.kwbooktrack.data.db.migration.Migrate14To15,
+                ru.antonkw.kwbooktrack.data.db.migration.Migrate15To16,
             )
             .build()
 

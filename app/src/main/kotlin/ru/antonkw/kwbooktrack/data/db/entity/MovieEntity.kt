@@ -22,6 +22,9 @@ import ru.antonkw.kwbooktrack.data.snapshot.ExtraField
         Index(value = ["title_search"]),
         Index(value = ["people_search"]),
         Index(value = ["watched_at"]),
+        // Вид строки (фильм или сериал) фильтруется в каждом запросе к
+        // фильмам: без индекса это полный просмотр таблицы.
+        Index(value = ["kind"]),
     ],
 )
 data class MovieEntity(

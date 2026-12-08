@@ -66,6 +66,18 @@ object Routes {
     fun editMovie(movieId: Long) = "movies/$movieId/edit"
 
     /**
+     * Карточка носителя по его типу.
+     *
+     * Исчерпывающий `when`: сериал — третий вид носителя, и «всё остальное —
+     * книга» отправляло его в карточку книги с тем же id.
+     */
+    fun detailFor(mediaType: MediaType, mediaId: Long): String = when (mediaType) {
+        MediaType.BOOKS -> bookDetail(mediaId)
+        MediaType.MOVIES -> movieDetail(mediaId)
+        MediaType.SERIALS -> seriesDetail(mediaId)
+    }
+
+    /**
      * Переход к сериалу — вид записи заполнен.
      *
      * В маршруте `kind={kind}` — плейсхолдер: переходить по нему нельзя, в
@@ -92,13 +104,7 @@ fun KwBooktrackNavHost() {
         composable(Routes.LIBRARY) {
             LibraryScreen(
                 onMediaClick = { mediaType, mediaId ->
-                    navController.navigate(
-                        when (mediaType) {
-                            MediaType.MOVIES -> Routes.movieDetail(mediaId)
-                            MediaType.SERIALS -> Routes.seriesDetail(mediaId)
-                            else -> Routes.bookDetail(mediaId)
-                        },
-                    )
+                    navController.navigate(Routes.detailFor(mediaType, mediaId))
                 },
                 onOpenStats = { navController.navigate(Routes.STATS) },
                 onAddMedia = { mediaType ->
@@ -186,13 +192,7 @@ fun KwBooktrackNavHost() {
             CalendarScreen(
                 onBack = { navController.popBackStack() },
                 onOpenMedia = { mediaType, mediaId ->
-                    navController.navigate(
-                        if (mediaType == MediaType.MOVIES) {
-                            Routes.movieDetail(mediaId)
-                        } else {
-                            Routes.bookDetail(mediaId)
-                        },
-                    )
+                    navController.navigate(Routes.detailFor(mediaType, mediaId))
                 },
             )
         }
@@ -220,13 +220,7 @@ fun KwBooktrackNavHost() {
                 noteId = noteId,
                 onBack = { navController.popBackStack() },
                 onOpenMedia = { mediaType, mediaId ->
-                    navController.navigate(
-                        if (mediaType == MediaType.MOVIES) {
-                            Routes.movieDetail(mediaId)
-                        } else {
-                            Routes.bookDetail(mediaId)
-                        },
-                    )
+                    navController.navigate(Routes.detailFor(mediaType, mediaId))
                 },
                 onEditNote = { id -> navController.navigate(Routes.noteEdit(id)) },
             )

@@ -82,6 +82,30 @@ class SeriesRepository @Inject constructor(
         }
 
     /**
+     * Реальные пары (сезон, эпизод) сериала — по строкам базы.
+     *
+     * Отметка просмотра опознаётся только номером сезона и эпизода, поэтому
+     * «существует» — значит есть строка эпизода в базе.
+     */
+    suspend fun episodePairs(seriesId: Long): Set<Pair<Int, Int>> {
+        val seasonNumbers = seriesDao.getSeasonsOf(seriesId).associate { it.id to it.number }
+        return seriesDao.getEpisodesOf(seriesId)
+            .mapNotNull { episode -> seasonNumbers[episode.seasonId]?.let { it to episode.number } }
+            .toSet()
+    }
+
+    /**
+     * Убирает отметки просмотра пар, которых нет в [pairs].
+     *
+     * Отдельный метод, а не [pruneWatches]: там набор сезонов приходит из
+     * формы, здесь — из базы (после импорта сезоны могли смениться).
+     */
+    suspend fun pruneWatchesExcept(seriesId: Long, pairs: Set<Pair<Int, Int>>) =
+        database.withTransaction {
+            seriesDao.deleteWatchesNotIn(seriesId, pairs.toList())
+        }
+
+    /**
      * Отмечает просмотренными все эпизоды с `(сезон, эпизод)` не больше
      * заданного. Возвращает число новых отметок.
      */

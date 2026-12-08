@@ -29,6 +29,7 @@
     <string name="about_finished_books">Finished: %1$d of %2$d (%3$d%%)</string>
     <string name="about_book_deleted_fallback">(book deleted)</string>
     <string name="about_movie_deleted_fallback">(movie deleted)</string>
+    <string name="about_series_deleted_fallback">(series deleted)</string>
 
     <!-- Book fields (v5) -->
     <string name="field_subtitle">Subtitle</string>

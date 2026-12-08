@@ -152,7 +152,7 @@ class MigrationsFromV1Test {
             .addMigrations(
                 Migrate1To2, Migrate2To3, Migrate3To4, Migrate4To5, Migrate5To6,
                 Migrate6To7, Migrate7To8, Migrate8To9, Migrate9To10, Migrate10To11,
-                Migrate11To12, Migrate12To13, Migrate13To14, Migrate14To15,
+                Migrate11To12, Migrate12To13, Migrate13To14, Migrate14To15, Migrate15To16,
             )
             .build()
         try {

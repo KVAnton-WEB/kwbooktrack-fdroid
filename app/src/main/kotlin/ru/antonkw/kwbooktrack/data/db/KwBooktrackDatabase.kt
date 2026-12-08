@@ -40,7 +40,7 @@ import ru.antonkw.kwbooktrack.data.db.migration.Migrate1To2
         SeriesEpisodeEntity::class,
         EpisodeWatchEntity::class,
     ],
-    version = 15,
+    version = 16,
     // Schema export is disabled: all transitions are explicit Migrations
     // wired into DatabaseModule via .addMigrations(...), so Room doesn't
     // need a checked-in json file per step. The old 1.json / 2.json /

@@ -21,6 +21,8 @@ import ru.antonkw.kwbooktrack.data.TestDb
 import ru.antonkw.kwbooktrack.data.TestViewModels
 import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
 import ru.antonkw.kwbooktrack.data.db.entity.BookEntity
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
+import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
@@ -92,6 +94,97 @@ class NotesListViewModelTest {
         assertThat(state.items).hasSize(2)
         assertThat(state.items.map { it.note.kind }).containsExactly(NoteKind.NOTE, NoteKind.QUOTE)
         assertThat(state.items.first().mediaTitle).isEqualTo("Dune")
+    }
+
+    @Test
+    fun seriesNoteResolvesTheSeriesNotTheBookWithTheSameId() = runTest(dispatcher) {
+        // Id книги и id сериала считаются независимо, поэтому у них могут
+        // совпасть номера. Раньше заметка сериала искала владельца в книгах и
+        // показывала чужую книгу (или «книгу удалили»).
+        val bookId = bookRepository.insert(
+            BookEntity(title = "Dune", author = "Herbert", createdAt = 0L, updatedAt = 0L),
+        )
+        val seriesId = movieRepository.insert(
+            MovieEntity(
+                id = bookId,
+                title = "Тьма",
+                director = "Вендель",
+                kind = MediaKind.SERIES,
+                createdAt = 0L,
+                updatedAt = 0L,
+            ),
+        )
+        noteRepository.insert(
+            NoteEntity(
+                mediaId = seriesId,
+                mediaType = MediaType.SERIALS,
+                bodyMd = "Note",
+                kind = NoteKind.NOTE,
+                createdAt = 0L,
+                updatedAt = 0L,
+            ),
+        )
+
+        val vm = NotesListViewModel(noteRepository, bookRepository, movieRepository)
+        TestViewModels.track(vm)
+        advanceUntilIdle()
+        val state = vm.uiState.first { it is NotesListUiState.Loaded } as NotesListUiState.Loaded
+
+        assertThat(state.items).hasSize(1)
+        assertThat(state.items.single().mediaTitle).isEqualTo("Тьма")
+        assertThat(state.items.single().mediaSubtitle).isEqualTo("Вендель")
+    }
+
+    @Test
+    fun movieNoteResolvesTheMovieAndSeriesNoteTheSeries() = runTest(dispatcher) {
+        // Фильмы и сериалы лежат в одной таблице, но различаются видом
+        // строки: заметка фильма не должна получать название сериала.
+        val movieId = movieRepository.insert(
+            MovieEntity(
+                title = "Малхолланд Драйв",
+                director = "Линч",
+                kind = MediaKind.MOVIE,
+                createdAt = 0L,
+                updatedAt = 0L,
+            ),
+        )
+        val seriesId = movieRepository.insert(
+            MovieEntity(
+                title = "Тьма",
+                director = "Вендель",
+                kind = MediaKind.SERIES,
+                createdAt = 0L,
+                updatedAt = 0L,
+            ),
+        )
+        noteRepository.insert(
+            NoteEntity(
+                mediaId = movieId,
+                mediaType = MediaType.MOVIES,
+                bodyMd = "Note",
+                kind = NoteKind.NOTE,
+                createdAt = 0L,
+                updatedAt = 0L,
+            ),
+        )
+        noteRepository.insert(
+            NoteEntity(
+                mediaId = seriesId,
+                mediaType = MediaType.SERIALS,
+                bodyMd = "Note",
+                kind = NoteKind.NOTE,
+                createdAt = 0L,
+                updatedAt = 0L,
+            ),
+        )
+
+        val vm = NotesListViewModel(noteRepository, bookRepository, movieRepository)
+        TestViewModels.track(vm)
+        advanceUntilIdle()
+        val state = vm.uiState.first { it is NotesListUiState.Loaded } as NotesListUiState.Loaded
+
+        assertThat(state.items.map { it.mediaTitle })
+            .containsExactly("Малхолланд Драйв", "Тьма")
     }
 
     @Test

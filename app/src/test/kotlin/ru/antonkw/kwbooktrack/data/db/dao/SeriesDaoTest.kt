@@ -103,6 +103,33 @@ class SeriesDaoTest {
     }
 
     @Test
+    fun twoSeasonsWithTheSameNumberAreRejected() = runTest {
+        // Отметка просмотра опознаётся парой (сезон, эпизод): два сезона с
+        // одним номером сделали бы прогресс неоднозначным.
+        dao.insertSeasons(listOf(SeriesSeasonEntity(seriesId = 1L, number = 1)))
+
+        val error = runCatching {
+            dao.insertSeasons(listOf(SeriesSeasonEntity(seriesId = 1L, number = 1)))
+        }.exceptionOrNull()
+
+        assertThat(error).isNotNull()
+        assertThat(dao.observeSeasons(1L).first()).hasSize(1)
+    }
+
+    @Test
+    fun twoEpisodesWithTheSameNumberInOneSeasonAreRejected() = runTest {
+        val seasonId = dao.insertSeasons(listOf(SeriesSeasonEntity(seriesId = 1L, number = 1))).single()
+        dao.insertEpisodes(listOf(SeriesEpisodeEntity(seasonId = seasonId, seriesId = 1L, number = 1)))
+
+        val error = runCatching {
+            dao.insertEpisodes(listOf(SeriesEpisodeEntity(seasonId = seasonId, seriesId = 1L, number = 1)))
+        }.exceptionOrNull()
+
+        assertThat(error).isNotNull()
+        assertThat(dao.observeEpisodes(1L).first()).hasSize(1)
+    }
+
+    @Test
     fun countWatchedEpisodesCountsRows() = runTest {
         assertThat(dao.countWatchedEpisodes()).isEqualTo(0)
         dao.insertWatchesIgnoring(

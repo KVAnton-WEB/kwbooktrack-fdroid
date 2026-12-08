@@ -11,9 +11,19 @@ import androidx.room.PrimaryKey
  * Сезон и сериал хранятся и здесь: по сезону эпизод попадает в список своего
  * сезона, по сериалу — в карточку сериала.
  */
+/**
+ * Эпизод сериала.
+ *
+ * Сезон и сериал хранятся и здесь: по сезону эпизод попадает в список своего
+ * сезона, по сериалу — в карточку сериала.
+ *
+ * Номер эпизода уникален в пределах сезона: отметка просмотра опознаётся
+ * только номером сезона и эпизода, и два эпизода с одним номером сделали бы
+ * прогресс неоднозначным.
+ */
 @Entity(
     tableName = "series_episodes",
-    indices = [Index(value = ["season_id"]), Index(value = ["series_id"])],
+    indices = [Index(value = ["season_id", "number"], unique = true), Index(value = ["series_id"])],
 )
 data class SeriesEpisodeEntity(
     @PrimaryKey(autoGenerate = true)

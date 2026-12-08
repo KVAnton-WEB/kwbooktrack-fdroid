@@ -10,10 +10,14 @@ import androidx.room.PrimaryKey
  *
  * Сезон — отдельная строка, а не поле сериала: у сериала их несколько, и у
  * каждого своё число эпизодов и своя дата выхода.
+ *
+ * Номер сезона уникален в пределах сериала: отметка просмотра опознаётся
+ * только номером сезона и эпизода, и два сезона с одним номером сделали бы
+ * прогресс неоднозначным.
  */
 @Entity(
     tableName = "series_seasons",
-    indices = [Index(value = ["series_id"])],
+    indices = [Index(value = ["series_id", "number"], unique = true)],
 )
 data class SeriesSeasonEntity(
     @PrimaryKey(autoGenerate = true)

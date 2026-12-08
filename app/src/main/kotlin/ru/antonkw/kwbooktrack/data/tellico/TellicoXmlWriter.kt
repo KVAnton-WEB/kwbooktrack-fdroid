@@ -389,11 +389,21 @@ object TellicoXmlWriter {
         container(xml, "genre", splitValues(series.genre))
         container(xml, "nationality", splitValues(series.nationality))
         container(xml, "director", splitValues(series.director))
+        // Актёры — родным для Tellico способом, как у фильма.
+        castTable(xml, splitRows(series.cast))
         series.durationMin?.let { element(xml, "running-time", it.toString()) }
         series.rating?.takeIf { it in 1..5 }?.let { element(xml, "rating", it.toString()) }
         entry.coverArchiveName?.let { element(xml, "cover", it) }
         series.plot?.let { element(xml, "plot", it) }
         series.comments?.let { element(xml, "comments", it) }
+        // Дата просмотра — как у фильма: основная в поле «дата-просмотра».
+        // Дополнительные даты (пересмотры) в коллекции видео своего поля не
+        // имеют, поэтому они пишутся отдельным нашим полем — иначе данные
+        // пользователя молча терялись бы.
+        series.watchedAt?.let { date(xml, "дата-просмотра", it.toDayDate()) }
+        snapshot.dates.takeIf { it.isNotEmpty() }?.let { dates ->
+            element(xml, "даты-просмотра", dates.joinToString("\n") { it.toDayDate().toString() })
+        }
         series.url?.let { element(xml, "кинопоиск", it) }
         if (series.isDownloaded) element(xml, "скачан", "true")
         dateTime(xml, "cdate", series.createdAt)
@@ -790,10 +800,15 @@ object TellicoXmlWriter {
             ),
             title = "Эпизоды",
         ),
+        // Пересмотры сериала: в коллекции видео Tellico одной даты просмотра
+        // мало, а данные пользователя терять нельзя.
+        ownField("даты-просмотра", type = 2, category = "Личное", title = "Даты просмотра"),
     )
 
     /** Имена наших полей сериала — чтобы чужие поля с такими именами не дублировались. */
-    private val SERIES_FIELD_NAMES = setOf("сезонов", "эпизодов", "просмотрено-эпизодов", "прогресс", "эпизоды")
+    private val SERIES_FIELD_NAMES = setOf(
+        "сезонов", "эпизодов", "просмотрено-эпизодов", "прогресс", "эпизоды", "даты-просмотра",
+    )
 
     /** Поле Tellico для видео: заголовок — из словаря полей коллекции фильмов. */
     private fun movieStd(

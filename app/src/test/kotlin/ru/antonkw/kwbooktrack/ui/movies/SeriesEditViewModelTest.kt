@@ -101,6 +101,15 @@ class SeriesEditViewModelTest {
     }
 
     @Test
+    fun newSeriesIsNotDirtyBeforeAnyChange() = runTest(dispatcher) {
+        // Форма нового сериала уже помечена как сериал: без этого «Назад»
+        // спрашивал бы про потерю изменений, хотя пользователь ничего не менял.
+        val vm = newVm()
+
+        assertThat(vm.isDirty).isFalse()
+    }
+
+    @Test
     fun saveWithoutSeasonsStillWorks() = runTest(dispatcher) {
         val vm = newVm()
         vm.setTitle("Тьма")

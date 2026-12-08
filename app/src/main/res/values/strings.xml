@@ -29,6 +29,7 @@
     <string name="about_finished_books">Прочитано: %1$d из %2$d (%3$d%%)</string>
     <string name="about_book_deleted_fallback">(книга удалена)</string>
     <string name="about_movie_deleted_fallback">(фильм удалён)</string>
+    <string name="about_series_deleted_fallback">(сериал удалён)</string>
 
     <!-- Book fields (v5) -->
     <string name="field_subtitle">Подзаголовок</string>

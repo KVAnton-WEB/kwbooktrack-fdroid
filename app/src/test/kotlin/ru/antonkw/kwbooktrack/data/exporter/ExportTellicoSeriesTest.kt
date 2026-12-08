@@ -109,6 +109,32 @@ class ExportTellicoSeriesTest {
     }
 
     @Test
+    fun writesCastAndWatchDate() {
+        // Актёры и дата просмотра — как у фильма: без них экспорт сериала
+        // молча терял пользовательские данные.
+        val xml = TellicoXmlWriter.writeSeries(listOf(TcSeriesEntry(seriesSnapshot())))
+
+        assertThat(xml).contains("<casts>")
+        assertThat(xml).contains("<column>Лев</column>")
+        assertThat(xml).contains("<column>Дроздов</column>")
+        assertThat(xml).contains("<дата-просмотра calendar=\"gregorian\">")
+        assertThat(xml).contains("<year>2024</year>")
+        assertThat(xml).contains("<month>03</month>")
+        assertThat(xml).contains("<day>10</day>")
+    }
+
+    @Test
+    fun writesExtraWatchDates() {
+        // Пересмотры (дополнительные даты) — в коллекции видео Tellico своего
+        // поля нет, поэтому они пишутся отдельным нашим полем.
+        val xml = TellicoXmlWriter.writeSeries(listOf(TcSeriesEntry(seriesSnapshot())))
+
+        assertThat(xml).contains("<даты-просмотра>")
+        assertThat(xml).contains("2024-05-01")
+        assertThat(xml).contains("name=\"даты-просмотра\"")
+    }
+
+    @Test
     fun movieExportUnchanged() {
         // Экспорт фильмов не должен поехать из-за сериалов.
         val xml = TellicoXmlWriter.writeMovies(
@@ -149,10 +175,13 @@ class ExportTellicoSeriesTest {
     private fun seriesSnapshot(): SeriesSnapshot = SeriesSnapshot(
         series = MovieEntity(
             title = "Тьма",
+            cast = "Лев::Дроздов",
+            watchedAt = java.time.LocalDate.of(2024, 3, 10).toDayMs(),
             kind = MediaKind.SERIES,
             createdAt = 1L,
             updatedAt = 1L,
         ),
+        dates = listOf(java.time.LocalDate.of(2024, 5, 1).toDayMs()),
         seasons = listOf(
             SeasonSnapshot(
                 number = 1,

@@ -101,6 +101,9 @@ class SnapshotApplier @Inject constructor(
 
     private suspend fun applySeries(snapshot: SeriesSnapshot, assets: ImportAssets): ApplyStats {
         val now = System.currentTimeMillis()
+        // Дубликаты номеров проверяем до любых записей: импорт падает на такой
+        // строке целиком, а сохранять противоречивые данные нельзя.
+        if (snapshot.seasons.isNotEmpty()) checkNoDuplicateNumbers(snapshot)
         val row = snapshot.series.copy(
             id = 0L,
             coverPath = null,
@@ -124,8 +127,6 @@ class SnapshotApplier @Inject constructor(
 
         // Сезоны и эпизоды — только если архив их принёс: пустой набор (старый
         // бэкап без секции `series`) не должен стирать то, что уже есть.
-        // Прогресс привязан к паре (сезон, эпизод), поэтому перезапись
-        // сезонов его не стирает.
         if (snapshot.seasons.isNotEmpty()) {
             seriesRepository.replaceSeasons(
                 seriesId,
@@ -154,17 +155,28 @@ class SnapshotApplier @Inject constructor(
                 },
             )
         }
+        // Реальные пары (сезон, эпизод) — из базы: отметка просмотра опознаётся
+        // только номерами, и отметка без строки эпизода делает «просмотрено»
+        // больше, чем эпизодов всего.
+        val pairs = seriesRepository.episodePairs(seriesId)
+        if (snapshot.seasons.isNotEmpty()) {
+            // Сезоны перезаписаны — отметки исчезнувших пар надо убрать, иначе
+            // у сериала останется прогресс по несуществующим эпизодам.
+            seriesRepository.pruneWatchesExcept(seriesId, pairs)
+        }
         // Отметки просмотра — без дублей: уже отмеченная пара сохраняет
-        // прежнее время просмотра.
+        // прежнее время просмотра. Пара без эпизода не вставляется.
         seriesRepository.insertWatches(
-            snapshot.watches.map { watch ->
-                EpisodeWatchEntity(
-                    seriesId = seriesId,
-                    seasonNumber = watch.seasonNumber,
-                    episodeNumber = watch.episodeNumber,
-                    watchedAt = watch.watchedAt,
-                )
-            },
+            snapshot.watches
+                .filter { (it.seasonNumber to it.episodeNumber) in pairs }
+                .map { watch ->
+                    EpisodeWatchEntity(
+                        seriesId = seriesId,
+                        seasonNumber = watch.seasonNumber,
+                        episodeNumber = watch.episodeNumber,
+                        watchedAt = watch.watchedAt,
+                    )
+                },
         )
 
         return ApplyStats(
@@ -479,6 +491,31 @@ class SnapshotApplier @Inject constructor(
             added++
         }
         return added
+    }
+
+    /**
+     * Дубликаты номеров в снимке сериала — ошибка записи, а не «поправим».
+     *
+     * Отметка просмотра опознаётся только парой `(сезон, эпизод)`: два
+     * сезона с одним номером сделали бы прогресс неоднозначным, и «текущий
+     * эпизод» указывал бы не туда. Импорт падает на такой записи, и
+     * импортёр показывает её как пропущенную с ошибкой.
+     */
+    private fun checkNoDuplicateNumbers(snapshot: SeriesSnapshot) {
+        val seasonNumbers = snapshot.seasons.map { it.number }
+        val duplicateSeason = seasonNumbers.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        if (duplicateSeason.isNotEmpty()) {
+            throw IllegalArgumentException("в архиве два сезона с номером ${duplicateSeason.first()}")
+        }
+        for (season in snapshot.seasons) {
+            val episodeNumbers = season.episodes.map { it.number }
+            val duplicateEpisode = episodeNumbers.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+            if (duplicateEpisode.isNotEmpty()) {
+                throw IllegalArgumentException(
+                    "в сезоне ${season.number} два эпизода с номером ${duplicateEpisode.first()}",
+                )
+            }
+        }
     }
 
     /** Id заметок снимка в БД (по порядку) и сколько из них вставлено. */
