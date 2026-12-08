@@ -35,6 +35,7 @@ import ru.antonkw.kwbooktrack.data.db.entity.PhotoEntity
 import ru.antonkw.kwbooktrack.data.db.entity.ReadingSessionEntity
 import ru.antonkw.kwbooktrack.data.importer.ImportKwBooktrackZipUseCase
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.NoteRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
@@ -121,6 +122,7 @@ class KwBooktrackZipRoundTripTest {
                 tagRepository = TagRepository(targetDb.tagDao()),
                 photoRepository = targetPhotos,
                 mediaDateRepository = MediaDateRepository(targetDb.mediaDateDao()),
+                seriesRepository = SeriesRepository(targetDb.seriesDao(), targetDb),
                 photoStorage = FilePhotoStorage(context),
                 transcoder = CoverTranscoder(),
             ),

@@ -31,6 +31,7 @@ import ru.antonkw.kwbooktrack.data.importer.ImportTellicoUseCase
 import ru.antonkw.kwbooktrack.data.importer.ImportTellicoZipUseCase
 import ru.antonkw.kwbooktrack.data.importer.TellicoBookMapper
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.NoteRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
@@ -122,6 +123,7 @@ class TellicoTcRoundTripTest {
                     tagRepository = TagRepository(targetDb.tagDao()),
                     photoRepository = targetPhotos,
                 mediaDateRepository = MediaDateRepository(targetDb.mediaDateDao()),
+                seriesRepository = SeriesRepository(targetDb.seriesDao(), targetDb),
                     photoStorage = FilePhotoStorage(context),
                     transcoder = CoverTranscoder(),
                 ),

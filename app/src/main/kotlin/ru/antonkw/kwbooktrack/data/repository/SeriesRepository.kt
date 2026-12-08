@@ -125,4 +125,11 @@ class SeriesRepository @Inject constructor(
         seriesDao.deleteWatches(seriesId)
         seriesDao.deleteSeasons(seriesId)
     }
+
+    /**
+     * Отметки просмотра — вставляются без дублей: уже отмеченная пара
+     * сохраняет прежнее время просмотра.
+     */
+    suspend fun insertWatches(watches: List<EpisodeWatchEntity>): List<Long> =
+        seriesDao.insertWatchesIgnoring(watches)
 }

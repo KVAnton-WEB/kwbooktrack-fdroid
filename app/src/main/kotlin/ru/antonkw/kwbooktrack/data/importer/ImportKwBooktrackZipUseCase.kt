@@ -11,12 +11,14 @@ import org.apache.commons.csv.CSVRecord
 import ru.antonkw.kwbooktrack.data.db.entity.BookEntity
 import ru.antonkw.kwbooktrack.data.db.entity.MediaSource
 import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.exporter.ExportManifest
 import ru.antonkw.kwbooktrack.data.snapshot.BookExtras
 import ru.antonkw.kwbooktrack.data.snapshot.BookSnapshot
 import ru.antonkw.kwbooktrack.data.snapshot.ExtraArchive
+import ru.antonkw.kwbooktrack.data.snapshot.EpisodeSnapshot
 import ru.antonkw.kwbooktrack.data.snapshot.ImportAssets
 import ru.antonkw.kwbooktrack.data.snapshot.MovieExtras
 import ru.antonkw.kwbooktrack.data.snapshot.MovieSnapshot
@@ -24,9 +26,13 @@ import ru.antonkw.kwbooktrack.data.snapshot.NoteJson
 import ru.antonkw.kwbooktrack.data.snapshot.NoteSnapshot
 import ru.antonkw.kwbooktrack.data.snapshot.PhotoJson
 import ru.antonkw.kwbooktrack.data.snapshot.PhotoSnapshot
+import ru.antonkw.kwbooktrack.data.snapshot.SeasonSnapshot
+import ru.antonkw.kwbooktrack.data.snapshot.SeriesExtras
+import ru.antonkw.kwbooktrack.data.snapshot.SeriesSnapshot
 import ru.antonkw.kwbooktrack.data.snapshot.SessionJson
 import ru.antonkw.kwbooktrack.data.snapshot.SessionSnapshot
 import ru.antonkw.kwbooktrack.data.snapshot.SnapshotApplier
+import ru.antonkw.kwbooktrack.data.snapshot.WatchSnapshot
 import ru.antonkw.kwbooktrack.data.text.Isbn
 import ru.antonkw.kwbooktrack.data.text.parseDecimal
 import ru.antonkw.kwbooktrack.data.time.toDayMs
@@ -85,7 +91,7 @@ class ImportKwBooktrackZipUseCase @Inject constructor(
             var coversCopied = 0
             var notesImported = 0
             val errors = mutableListOf<Throwable>()
-            val total = prepared.rows.size + prepared.movieRows.size
+            val total = prepared.rows.size + prepared.movieRows.size + prepared.seriesRows.size
             var done = 0
             for (row in prepared.rows) {
                 try {
@@ -135,8 +141,32 @@ class ImportKwBooktrackZipUseCase @Inject constructor(
                     onProgress(++done, total)
                 }
             }
+            // Сериалы — как фильмы, плюс сезоны, эпизоды и прогресс.
+            for (row in prepared.seriesRows) {
+                try {
+                    val series = row.movie
+                    if (series == null) {
+                        skipped++
+                        continue
+                    }
+                    val snapshot = seriesSnapshot(series, prepared.seriesExtras[row.id])
+                    val stats = withContext(Dispatchers.IO) { applier.apply(snapshot, assets) }
+                    imported++
+                    movies++
+                    coversCopied += stats.covers
+                    notesImported += stats.notes + stats.tags + stats.photos
+                } catch (e: CancellationException) {
+                    // Отмена импорта — не ошибка записи: пробрасываем дальше.
+                    throw e
+                } catch (e: Exception) {
+                    errors += e
+                    skipped++
+                } finally {
+                    onProgress(++done, total)
+                }
+            }
             return ImportTellicoResult(
-                total = prepared.rows.size + prepared.movieRows.size,
+                total = prepared.rows.size + prepared.movieRows.size + prepared.seriesRows.size,
                 imported = imported,
                 skipped = skipped,
                 coversCopied = coversCopied,
@@ -183,14 +213,26 @@ class ImportKwBooktrackZipUseCase @Inject constructor(
         val rows = readRows(csvFile)
         // `movies.csv` может отсутствовать (старый бэкап) — тогда фильмов ноль.
         val moviesFile = findFile(staging, "movies.csv")
-        val movieRows = if (moviesFile == null) emptyList() else readMovieRows(moviesFile)
+        val allMovieRows = if (moviesFile == null) emptyList() else readMovieRows(moviesFile)
+        // Сериалы и фильмы лежат в одном `movies.csv` — их различает вид строки.
+        val movieRows = allMovieRows.filter { it.movie?.kind != MediaKind.SERIES }
+        val seriesRows = allMovieRows.filter { it.movie?.kind == MediaKind.SERIES }
         // `extra.json` может отсутствовать (старый бэкап) — тогда импортируются
         // только сами книги и фильмы.
         val extrasFile = findFile(staging, "extra.json")
         val archive = readExtras(extrasFile)
         val extras = archive.books.extrasById()
         val movieExtras = archive.movies.extrasById()
-        return Prepared(rows, movieRows, extras, movieExtras, warnings(manifest, extrasFile, extras, rows))
+        val seriesExtras = archive.series.extrasById()
+        return Prepared(
+            rows,
+            movieRows,
+            seriesRows,
+            extras,
+            movieExtras,
+            seriesExtras,
+            warnings(manifest, extrasFile, extras, rows),
+        )
     }
 
     /** Ключи `extra.json` — id строки строкой; не число — не привязать. */
@@ -251,8 +293,10 @@ class ImportKwBooktrackZipUseCase @Inject constructor(
     private class Prepared(
         val rows: List<BookRow>,
         val movieRows: List<MovieRow>,
+        val seriesRows: List<MovieRow>,
         val extras: Map<Long, BookExtras>,
         val movieExtras: Map<Long, MovieExtras>,
+        val seriesExtras: Map<Long, SeriesExtras>,
         val warnings: List<String>,
     )
 
@@ -279,7 +323,13 @@ class ImportKwBooktrackZipUseCase @Inject constructor(
     }
 
     private fun readMovieRows(csvFile: File): List<MovieRow> = readCsv(csvFile, "movies.csv").map { row ->
-        MovieRow(id = row.cell("id")?.toLongOrNull(), movie = row.toMovie())
+        val movie = row.toMovie()
+        // Вид строки — по колонке `kind`. В старых бэкапах её нет: строка
+        // читается как фильм.
+        val kind = row.cell("kind")
+            ?.let { raw -> runCatching { MediaKind.valueOf(raw) }.getOrNull() }
+            ?: MediaKind.MOVIE
+        MovieRow(id = row.cell("id")?.toLongOrNull(), movie = movie?.copy(kind = kind))
     }
 
     /**
@@ -338,6 +388,42 @@ class ImportKwBooktrackZipUseCase @Inject constructor(
         photos = extras?.photos?.photoSnapshots().orEmpty(),
         extraFields = extras?.extraFields.orEmpty(),
     )
+
+    /** Снимок сериала: сам сериал + то, что лежит в `extra.json`. */
+    private fun seriesSnapshot(series: MovieEntity, extras: SeriesExtras?): SeriesSnapshot =
+        SeriesSnapshot(
+            series = series,
+            dates = extras?.dates.orEmpty(),
+            notes = extras?.notes?.noteSnapshots().orEmpty(),
+            tags = extras?.tags.orEmpty(),
+            photos = extras?.photos?.photoSnapshots().orEmpty(),
+            extraFields = extras?.extraFields.orEmpty(),
+            seasons = extras?.seasons?.map { season ->
+                SeasonSnapshot(
+                    number = season.number,
+                    title = season.title,
+                    episodesCount = season.episodesCount,
+                    airDate = season.airDate,
+                    episodes = season.episodes.map { episode ->
+                        EpisodeSnapshot(
+                            number = episode.number,
+                            title = episode.title,
+                            originalTitle = episode.originalTitle,
+                            durationMin = episode.durationMin,
+                            airDate = episode.airDate,
+                            description = episode.description,
+                        )
+                    },
+                )
+            }.orEmpty(),
+            watches = extras?.watches?.map { watch ->
+                WatchSnapshot(
+                    seasonNumber = watch.seasonNumber,
+                    episodeNumber = watch.episodeNumber,
+                    watchedAt = watch.watchedAt,
+                )
+            }.orEmpty(),
+        )
 
     /** Строка `books.csv` → книга. */
     private fun CsvRow.toBook(): BookEntity? {

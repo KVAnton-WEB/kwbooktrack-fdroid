@@ -25,6 +25,7 @@ import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.db.entity.PhotoEntity
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.NoteRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
@@ -72,6 +73,7 @@ class SnapshotApplierTest {
             tagRepository = tagRepository,
             photoRepository = photoRepository,
                 mediaDateRepository = MediaDateRepository(db.mediaDateDao()),
+                seriesRepository = SeriesRepository(db.seriesDao(), db),
             photoStorage = NoOpPhotoStorage,
             transcoder = CoverTranscoder(),
         )
@@ -341,6 +343,7 @@ class SnapshotApplierTest {
             tagRepository = tagRepository,
             photoRepository = photoRepository,
                 mediaDateRepository = MediaDateRepository(db.mediaDateDao()),
+                seriesRepository = SeriesRepository(db.seriesDao(), db),
             photoStorage = NoOpPhotoStorage,
             transcoder = CoverTranscoder(),
         )
