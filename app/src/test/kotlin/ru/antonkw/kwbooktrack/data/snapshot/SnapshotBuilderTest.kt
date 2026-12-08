@@ -50,6 +50,7 @@ class SnapshotBuilderTest {
             photoDao = db.photoDao(),
             tagDao = db.tagDao(),
                 mediaDateDao = db.mediaDateDao(),
+                seriesDao = db.seriesDao(),
         )
         tempDir = Files.createTempDirectory("kwbooktrack-snapshot-").toFile()
     }

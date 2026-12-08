@@ -69,6 +69,7 @@ class KwBooktrackZipDatesTest {
                 photoDao = sourceDb.photoDao(),
                 tagDao = sourceDb.tagDao(),
                 mediaDateDao = sourceDb.mediaDateDao(),
+                seriesDao = sourceDb.seriesDao(),
             ),
             versionProvider = object : AppVersionProvider {
                 override val appVersion: String = "0.1.0"

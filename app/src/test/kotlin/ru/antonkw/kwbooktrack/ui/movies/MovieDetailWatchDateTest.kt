@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -67,6 +68,9 @@ class MovieDetailWatchDateTest {
 
         vm.addWatchDate(today)
         advanceUntilIdle()
+        // Запись идёт в транзакции Room на отдельном потоке: ждём её по
+        // состоянию карточки, а не сразу после `advanceUntilIdle()`.
+        vm.state.first { it.movie?.watchedAt == today }
 
         assertThat(movies.findById(id)!!.watchedAt).isEqualTo(today)
         assertThat(mediaDates.getFor(id, MediaType.MOVIES)).isEmpty()
@@ -83,6 +87,9 @@ class MovieDetailWatchDateTest {
 
         vm.addWatchDate(march)
         advanceUntilIdle()
+        // Запись идёт в транзакции Room на отдельном потоке: ждём её по
+        // состоянию карточки, а не сразу после `advanceUntilIdle()`.
+        vm.state.first { it.movie?.watchedAt == march }
 
         assertThat(movies.findById(id)!!.watchedAt).isEqualTo(march)
         assertThat(mediaDates.getFor(id, MediaType.MOVIES)).containsExactly(may)

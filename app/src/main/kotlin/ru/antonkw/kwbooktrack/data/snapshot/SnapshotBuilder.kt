@@ -6,7 +6,9 @@ import ru.antonkw.kwbooktrack.data.db.dao.MediaDateDao
 import ru.antonkw.kwbooktrack.data.db.dao.NoteDao
 import ru.antonkw.kwbooktrack.data.db.dao.PhotoDao
 import ru.antonkw.kwbooktrack.data.db.dao.ReadingSessionDao
+import ru.antonkw.kwbooktrack.data.db.dao.SeriesDao
 import ru.antonkw.kwbooktrack.data.db.dao.TagDao
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.media.extrasOfType
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
@@ -33,6 +35,7 @@ class SnapshotBuilder @Inject constructor(
     private val photoDao: PhotoDao,
     private val tagDao: TagDao,
     private val mediaDateDao: MediaDateDao,
+    private val seriesDao: SeriesDao,
 ) {
     suspend fun buildAll(): List<BookSnapshot> {
         // Suspend-запросы, а не Flow: Flow Room выполняет вне транзакции, и снимок
@@ -91,7 +94,7 @@ class SnapshotBuilder @Inject constructor(
     suspend fun buildMovies(): List<MovieSnapshot> {
         // Suspend-запросы, а не Flow: Flow-запрос Room выполняет вне транзакции,
         // и снимок собрался бы из разных состояний БД.
-        val movies = movieRepository.getAll()
+        val movies = movieRepository.getAll().filter { it.kind == MediaKind.MOVIE }
         val notesByMovie = noteDao.getAll()
             .filter { it.mediaType == MediaType.MOVIES }
             .groupBy { it.mediaId }
@@ -127,6 +130,76 @@ class SnapshotBuilder @Inject constructor(
     }
 
     /**
+     * Снимки сериалов — как фильмы, но со сезонами, эпизодами и отметками
+     * просмотра.
+     */
+    suspend fun buildSeries(): List<SeriesSnapshot> {
+        val series = movieRepository.getAll().filter { it.kind == MediaKind.SERIES }
+        if (series.isEmpty()) return emptyList()
+        val notesBySeries = noteDao.getAll()
+            .filter { it.mediaType == MediaType.SERIALS }
+            .groupBy { it.mediaId }
+        val photosBySeries = photoDao.getAll()
+            .filter { it.mediaType == MediaType.SERIALS }
+            .groupBy { it.mediaId }
+        val extraDatesBySeries = extrasOfType(mediaDateDao.getAll(), MediaType.SERIALS)
+        val tagsByOwner = tagDao.tagsForAllMedia().groupBy { it.mediaId to it.mediaType }
+        val seasons = seriesDao.getSeasons()
+        val episodes = seriesDao.getEpisodes()
+        val watches = seriesDao.getWatches()
+        return series.map { row ->
+            val notes = notesBySeries[row.id].orEmpty().sortedWith(NOTE_ORDER)
+            // 1-based индекс заметки в итоговом списке — на него ссылаются фото.
+            val noteIndexes = notes.withIndex().associate { (index, note) -> note.id to index + 1 }
+            val seriesSeasons = seasons.filter { it.seriesId == row.id }
+            SeriesSnapshot(
+                series = row,
+                dates = extraDatesBySeries[row.id].orEmpty(),
+                notes = notes.map { it.toSnapshot() },
+                tags = tagsByOwner[row.id to MediaType.SERIALS].orEmpty().map { it.name },
+                photos = photosBySeries[row.id].orEmpty().map { photo ->
+                    PhotoSnapshot(
+                        archivePath = "",
+                        localPath = photo.path,
+                        noteIndex = photo.noteId?.let { noteIndexes[it] },
+                        createdAt = photo.createdAt,
+                        photoId = photo.id,
+                    )
+                },
+                extraFields = row.extraFields,
+                seasons = seriesSeasons.map { season ->
+                    SeasonSnapshot(
+                        number = season.number,
+                        title = season.title,
+                        episodesCount = season.episodesCount,
+                        airDate = season.airDate,
+                        episodes = episodes.filter { it.seasonId == season.id }
+                            .sortedBy { it.number }
+                            .map { episode ->
+                                EpisodeSnapshot(
+                                    number = episode.number,
+                                    title = episode.title,
+                                    originalTitle = episode.originalTitle,
+                                    durationMin = episode.durationMin,
+                                    airDate = episode.airDate,
+                                    description = episode.description,
+                                )
+                            },
+                    )
+                },
+                watches = watches.filter { it.seriesId == row.id }
+                    .map { watch ->
+                        WatchSnapshot(
+                            seasonNumber = watch.seasonNumber,
+                            episodeNumber = watch.episodeNumber,
+                            watchedAt = watch.watchedAt,
+                        )
+                    },
+            )
+        }
+    }
+
+    /**
      * Имена файлов фото в архиве — MD5 от содержимого: устойчиво между
      * экспортом и импортом (повторный импорт не плодит дубли).
      *
@@ -137,7 +210,8 @@ class SnapshotBuilder @Inject constructor(
     suspend fun namePhotos(
         snapshots: List<BookSnapshot>,
         movieSnapshots: List<MovieSnapshot>,
-    ): Pair<List<BookSnapshot>, List<MovieSnapshot>> = withContext(Dispatchers.IO) {
+        seriesSnapshots: List<SeriesSnapshot> = emptyList(),
+    ): Triple<List<BookSnapshot>, List<MovieSnapshot>, List<SeriesSnapshot>> = withContext(Dispatchers.IO) {
         fun name(photo: PhotoSnapshot): PhotoSnapshot {
             val file = File(photo.localPath)
             val ext = file.extension.ifEmpty { "jpg" }
@@ -150,8 +224,11 @@ class SnapshotBuilder @Inject constructor(
             }
             return photo.copy(archivePath = "photos/$name.$ext")
         }
-        snapshots.map { it.copy(photos = it.photos.map(::name)) } to
-            movieSnapshots.map { it.copy(photos = it.photos.map(::name)) }
+        Triple(
+            snapshots.map { it.copy(photos = it.photos.map(::name)) },
+            movieSnapshots.map { it.copy(photos = it.photos.map(::name)) },
+            seriesSnapshots.map { it.copy(photos = it.photos.map(::name)) },
+        )
     }
 
     private fun NoteEntity.toSnapshot() = NoteSnapshot(

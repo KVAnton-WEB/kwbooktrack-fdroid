@@ -68,6 +68,7 @@ class AboutExportViewModelTest {
             photoDao = db.photoDao(),
             tagDao = db.tagDao(),
                 mediaDateDao = db.mediaDateDao(),
+                seriesDao = db.seriesDao(),
         )
         useCase = ExportZipUseCase(
             snapshotBuilder = snapshotBuilder,

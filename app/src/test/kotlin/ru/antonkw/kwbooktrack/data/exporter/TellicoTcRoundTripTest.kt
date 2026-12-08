@@ -839,6 +839,7 @@ class TellicoTcRoundTripTest {
                 photoDao = db.photoDao(),
                 tagDao = db.tagDao(),
                 mediaDateDao = sourceDb.mediaDateDao(),
+                seriesDao = sourceDb.seriesDao(),
             ),
             database = db,
             versionProvider = object : AppVersionProvider {

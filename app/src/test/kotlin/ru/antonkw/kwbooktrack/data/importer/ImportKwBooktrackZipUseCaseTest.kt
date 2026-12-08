@@ -86,6 +86,7 @@ class ImportKwBooktrackZipUseCaseTest {
                 photoDao = sourceDb.photoDao(),
                 tagDao = sourceDb.tagDao(),
                 mediaDateDao = sourceDb.mediaDateDao(),
+                seriesDao = sourceDb.seriesDao(),
             ),
             versionProvider = versionProvider,
             database = sourceDb,

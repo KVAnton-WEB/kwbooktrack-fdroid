@@ -82,3 +82,45 @@ data class MovieSnapshot(
     val photos: List<PhotoSnapshot> = emptyList(),
     val extraFields: Map<String, ExtraField> = emptyMap(),
 )
+
+/** Эпизод сериала в снимке. */
+data class EpisodeSnapshot(
+    val number: Int,
+    val title: String? = null,
+    val originalTitle: String? = null,
+    val durationMin: Int? = null,
+    val airDate: Long? = null,
+    val description: String? = null,
+)
+
+/** Сезон сериала в снимке — вместе со своими эпизодами. */
+data class SeasonSnapshot(
+    val number: Int,
+    val title: String? = null,
+    val episodesCount: Int = 0,
+    val airDate: Long? = null,
+    val episodes: List<EpisodeSnapshot> = emptyList(),
+)
+
+/** Отметка «эпизод просмотрен» — по паре (сезон, эпизод). */
+data class WatchSnapshot(
+    val seasonNumber: Int,
+    val episodeNumber: Int,
+    val watchedAt: Long,
+)
+
+/**
+ * Снимок сериала — как [MovieSnapshot], но со сезонами, эпизодами и
+ * отметками просмотра.
+ */
+data class SeriesSnapshot(
+    val series: MovieEntity,
+    /** Дополнительные даты просмотра — основная лежит в самом сериале. */
+    val dates: List<Long> = emptyList(),
+    val notes: List<NoteSnapshot> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val photos: List<PhotoSnapshot> = emptyList(),
+    val extraFields: Map<String, ExtraField> = emptyMap(),
+    val seasons: List<SeasonSnapshot> = emptyList(),
+    val watches: List<WatchSnapshot> = emptyList(),
+)
