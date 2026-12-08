@@ -95,8 +95,11 @@ fun CalendarScreen(
                 title = {
                     Text(
                         stringResource(
-                            if (mediaType == MediaType.MOVIES) R.string.calendar_title_movies
-                            else R.string.calendar_title,
+                            when (mediaType) {
+                                MediaType.MOVIES -> R.string.calendar_title_movies
+                                MediaType.SERIALS -> R.string.calendar_title_series
+                                else -> R.string.calendar_title
+                            },
                         ),
                     )
                 },
@@ -113,15 +116,18 @@ fun CalendarScreen(
         ) {
             Text(
                 text = stringResource(
-                    if (mediaType == MediaType.MOVIES) R.string.calendar_prompt_movies
-                    else R.string.calendar_prompt,
+                    when (mediaType) {
+                        MediaType.MOVIES -> R.string.calendar_prompt_movies
+                        MediaType.SERIALS -> R.string.calendar_prompt_series
+                        else -> R.string.calendar_prompt
+                    },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
             )
 
             CalendarModeSelector(
                 mode = mode,
-                isMovies = mediaType == MediaType.MOVIES,
+                mediaType = mediaType,
                 onModeChange = viewModel::setMode,
             )
 
@@ -239,7 +245,7 @@ fun CalendarScreen(
                         DayCell(
                             day = day,
                             mode = mode,
-                            isMovies = mediaType == MediaType.MOVIES,
+                            mediaType = mediaType,
                             cellHeight = cellHeight,
                             onOpenMedia = onOpenMedia,
                         )
@@ -270,7 +276,7 @@ private val CALENDAR_MODES = listOf(CalendarMode.COVERS, CalendarMode.VALUE)
 @Composable
 private fun CalendarModeSelector(
     mode: CalendarMode,
-    isMovies: Boolean,
+    mediaType: MediaType,
     onModeChange: (CalendarMode) -> Unit,
 ) {
     SingleChoiceSegmentedButtonRow(
@@ -287,11 +293,12 @@ private fun CalendarModeSelector(
                     text = stringResource(
                         when (m) {
                             CalendarMode.COVERS -> R.string.calendar_mode_covers
-                            // Второй режим — величина: страницы у книг, минуты у фильмов.
-                            CalendarMode.VALUE -> if (isMovies) {
-                                R.string.calendar_mode_minutes
-                            } else {
-                                R.string.calendar_mode_pages
+                            // Второй режим — величина: страницы у книг, минуты у
+                            // фильмов, эпизоды у сериалов.
+                            CalendarMode.VALUE -> when (mediaType) {
+                                MediaType.MOVIES -> R.string.calendar_mode_minutes
+                                MediaType.SERIALS -> R.string.calendar_mode_episodes
+                                else -> R.string.calendar_mode_pages
                             }
                         }
                     ),
@@ -305,11 +312,11 @@ private fun CalendarModeSelector(
 private fun DayCell(
     day: CalendarDay?,
     mode: CalendarMode,
-    isMovies: Boolean,
+    mediaType: MediaType,
     cellHeight: Dp,
     onOpenMedia: (MediaType, Long) -> Unit,
 ) {
-    val mediaType = if (isMovies) MediaType.MOVIES else MediaType.BOOKS
+    val isMovies = mediaType == MediaType.MOVIES
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -329,8 +336,13 @@ private fun DayCell(
                 modifier = Modifier.padding(2.dp),
             )
             if (mode == CalendarMode.VALUE) {
-                // Второй режим — величина: страницы у книг, минуты у фильмов.
-                val value = if (isMovies) day.minutes else day.pages
+                // Второй режим — величина: страницы у книг, минуты у фильмов,
+                // эпизоды у сериалов.
+                val value = when (mediaType) {
+                    MediaType.MOVIES -> day.minutes
+                    MediaType.SERIALS -> day.episodes
+                    else -> day.pages
+                }
                 if (value > 0) {
                     Box(
                         modifier = Modifier

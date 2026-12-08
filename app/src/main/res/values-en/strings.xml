@@ -349,6 +349,8 @@
     <string name="calendar_title">Reading calendar</string>
     <string name="calendar_title_movies">Watching calendar</string>
     <string name="calendar_prompt_movies">How many movies did you watch this month?</string>
+    <string name="calendar_title_series">Series calendar</string>
+    <string name="calendar_prompt_series">How many episodes did you watch this month?</string>
 
     <!-- Statistics -->
     <string name="stats_title">Statistics</string>
@@ -465,6 +467,7 @@
     <string name="stats_chart_minutes_by_year">Time by year</string>
     <string name="calendar_mode_covers">Covers</string>
     <string name="calendar_mode_minutes">Time</string>
+    <string name="calendar_mode_episodes">Episodes</string>
     <string name="about_total_movies">Total movies: %1$d</string>
     <string name="export_collection_label">Collection for Tellico export</string>
 </resources>
