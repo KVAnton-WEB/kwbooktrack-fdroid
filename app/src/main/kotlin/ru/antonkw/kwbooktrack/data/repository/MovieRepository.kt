@@ -99,10 +99,16 @@ class MovieRepository @Inject constructor(
     suspend fun upsertFromImport(movie: MovieEntity, snapshotId: Long = 0L): Long =
         movieDao.upsertFromImport(withSearchKeys(movie), snapshotId)
 
-    suspend fun deleteById(id: Long): Int {
+    /**
+     * Удалить фильм или сериал вместе с его содержимым.
+     *
+     * @param mediaType тип носителя: фильмы и сериалы лежат в одной таблице
+     *   `movies`, но заметки, фото и даты у них свои.
+     */
+    suspend fun deleteById(id: Long, mediaType: MediaType = MediaType.MOVIES): Int {
         val coverPath = movieDao.findById(id)?.coverPath
-        val photoPaths = photoRepository.observeByMedia(id, MediaType.MOVIES).first().map { it.path }
-        val rows = movieDao.deleteWithContent(id)
+        val photoPaths = photoRepository.observeByMedia(id, mediaType).first().map { it.path }
+        val rows = movieDao.deleteWithContent(id, mediaType.name)
         if (rows > 0) {
             photoRepository.deleteFiles(photoPaths)
             coverStorage.delete(coverPath)

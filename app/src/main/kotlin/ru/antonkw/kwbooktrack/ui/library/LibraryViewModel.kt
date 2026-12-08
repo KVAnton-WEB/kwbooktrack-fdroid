@@ -104,6 +104,7 @@ data class LibraryFilterState(
         get() = !period.isAllTime || when (mediaType) {
             MediaType.BOOKS -> bookType != BookFilterType.ALL
             MediaType.MOVIES -> movieType != MovieFilterType.ALL
+            MediaType.SERIALS -> movieType != MovieFilterType.ALL
         }
 }
 

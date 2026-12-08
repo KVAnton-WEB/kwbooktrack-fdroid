@@ -98,33 +98,36 @@ interface MovieDao {
     }
 
     /**
-     * Удалить фильм вместе с его заметками, фото и связями тегов.
+     * Удалить фильм или сериал вместе с его заметками, фото и связями тегов.
      *
      * Внешнего ключа на `movies` у заметок, фото и тегов нет: владельцем может
      * быть и книга, и фильм, а id у них считаются независимо и совпадают.
      * Поэтому каскада не будет — содержимое удаляем сами, одной транзакцией.
+     *
+     * @param mediaType тип носителя: фильмы и сериалы лежат в одной таблице,
+     *   но их содержимое разное.
      */
     @Transaction
-    suspend fun deleteWithContent(movieId: Long): Int {
-        deleteTagRefs(movieId)
-        deletePhotos(movieId)
-        deleteNotes(movieId)
-        deleteDates(movieId)
+    suspend fun deleteWithContent(movieId: Long, mediaType: String): Int {
+        deleteTagRefs(movieId, mediaType)
+        deletePhotos(movieId, mediaType)
+        deleteNotes(movieId, mediaType)
+        deleteDates(movieId, mediaType)
         return deleteById(movieId)
     }
 
-    @Query("DELETE FROM media_tags WHERE media_id = :movieId AND media_type = 'MOVIES'")
-    suspend fun deleteTagRefs(movieId: Long): Int
+    @Query("DELETE FROM media_tags WHERE media_id = :movieId AND media_type = :mediaType")
+    suspend fun deleteTagRefs(movieId: Long, mediaType: String): Int
 
-    @Query("DELETE FROM photos WHERE media_id = :movieId AND media_type = 'MOVIES'")
-    suspend fun deletePhotos(movieId: Long): Int
+    @Query("DELETE FROM photos WHERE media_id = :movieId AND media_type = :mediaType")
+    suspend fun deletePhotos(movieId: Long, mediaType: String): Int
 
-    @Query("DELETE FROM notes WHERE media_id = :movieId AND media_type = 'MOVIES'")
-    suspend fun deleteNotes(movieId: Long): Int
+    @Query("DELETE FROM notes WHERE media_id = :movieId AND media_type = :mediaType")
+    suspend fun deleteNotes(movieId: Long, mediaType: String): Int
 
     /** Дополнительные даты просмотра — внешнего ключа на владельца нет. */
-    @Query("DELETE FROM media_dates WHERE media_id = :movieId AND media_type = 'MOVIES'")
-    suspend fun deleteDates(movieId: Long): Int
+    @Query("DELETE FROM media_dates WHERE media_id = :movieId AND media_type = :mediaType")
+    suspend fun deleteDates(movieId: Long, mediaType: String): Int
 }
 
 /**

@@ -22,6 +22,7 @@
     <string name="export_success_zip_format">Export ready: %1$d books, %2$d movies, %3$d photos</string>
     <string name="export_success_books_format">Export ready: %1$d books</string>
     <string name="export_success_movies_format">Export ready: %1$d movies</string>
+    <string name="export_success_series_format">Export ready: %1$d series</string>
     <string name="export_failed_format">Export failed: %1$s</string>
     <string name="export_failed_unknown">Export failed: unknown error</string>
     <string name="about_total_books">Total books: %1$d</string>
@@ -377,6 +378,7 @@
     <string name="error_generic">Something went wrong</string>
     <string name="media_type_books">Books</string>
     <string name="media_type_movies">Movies</string>
+    <string name="media_type_series">Series</string>>
     <string name="cd_add_movie">Add movie</string>
     <string name="search_hint_movies">Title, director, actor, tag…</string>
     <string name="empty_no_matches_movies">No movies match the filter</string>

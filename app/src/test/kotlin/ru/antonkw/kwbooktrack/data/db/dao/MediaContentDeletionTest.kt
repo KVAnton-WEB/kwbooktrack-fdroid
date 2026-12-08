@@ -9,15 +9,21 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import ru.antonkw.kwbooktrack.data.TestDb
+import ru.antonkw.kwbooktrack.data.NoOpCoverStorage
+import ru.antonkw.kwbooktrack.data.NoOpPhotoStorage
 import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
 import ru.antonkw.kwbooktrack.data.db.entity.BookEntity
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaTagCrossRef
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
+import ru.antonkw.kwbooktrack.data.db.entity.MediaDateEntity
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.db.entity.PhotoEntity
 import ru.antonkw.kwbooktrack.data.db.entity.TagEntity
+import ru.antonkw.kwbooktrack.data.repository.MovieRepository
+import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
 
 /**
  * Удаление содержимого записи — заметок, фото и связей тегов.
@@ -51,7 +57,7 @@ class MediaContentDeletionTest {
         seedContent(bookId, MediaType.BOOKS, "книга")
         seedContent(movieId, MediaType.MOVIES, "фильм")
 
-        db.movieDao().deleteWithContent(movieId)
+        db.movieDao().deleteWithContent(movieId, MediaType.MOVIES.name)
 
         assertThat(notesOf(bookId, MediaType.BOOKS)).hasSize(1)
         assertThat(notesOf(movieId, MediaType.MOVIES)).isEmpty()
@@ -82,6 +88,35 @@ class MediaContentDeletionTest {
         assertThat(db.movieDao().findById(movieId)).isNotNull()
     }
 
+    @Test
+    fun deletingSeriesKeepsBookContent() = runTest {
+        val bookId = db.bookDao().insert(book())
+        val seriesId = db.movieDao().insert(movie(kind = MediaKind.SERIES))
+        seedContent(bookId, MediaType.BOOKS, "книга")
+        seedContent(seriesId, MediaType.SERIALS, "сериал")
+        db.mediaDateDao().insert(
+            MediaDateEntity(mediaId = seriesId, mediaType = MediaType.SERIALS, date = 1L),
+        )
+        val movieRepository = MovieRepository(
+            movieDao = db.movieDao(),
+            coverStorage = NoOpCoverStorage,
+            photoRepository = PhotoRepository(db.photoDao(), NoOpPhotoStorage),
+        )
+
+        movieRepository.deleteById(seriesId, MediaType.SERIALS)
+
+        assertThat(notesOf(seriesId, MediaType.SERIALS)).isEmpty()
+        assertThat(photosOf(seriesId, MediaType.SERIALS)).isEmpty()
+        assertThat(tagsOf(seriesId, MediaType.SERIALS)).isEmpty()
+        assertThat(datesOf(seriesId, MediaType.SERIALS)).isEmpty()
+        // Содержимое книги с тем же id не тронуто.
+        assertThat(notesOf(bookId, MediaType.BOOKS)).hasSize(1)
+        assertThat(photosOf(bookId, MediaType.BOOKS)).hasSize(1)
+        assertThat(tagsOf(bookId, MediaType.BOOKS)).hasSize(1)
+        assertThat(db.bookDao().findById(bookId)).isNotNull()
+        assertThat(db.movieDao().findById(seriesId)).isNull()
+    }
+
     private fun book() = BookEntity(
         title = "Дюна",
         author = "Фрэнк Герберт",
@@ -89,8 +124,9 @@ class MediaContentDeletionTest {
         updatedAt = 1L,
     )
 
-    private fun movie() = MovieEntity(
+    private fun movie(kind: MediaKind = MediaKind.MOVIE) = MovieEntity(
         title = "Малхолланд Драйв",
+        kind = kind,
         createdAt = 1L,
         updatedAt = 1L,
     )
@@ -131,4 +167,7 @@ class MediaContentDeletionTest {
     /** Теги владельца — по паре (id, тип): id у книг и фильмов совпадают. */
     private suspend fun tagsOf(mediaId: Long, mediaType: MediaType) =
         db.tagDao().tagsForAllMedia().filter { it.mediaId == mediaId && it.mediaType == mediaType }
+
+    private suspend fun datesOf(mediaId: Long, mediaType: MediaType) =
+        db.mediaDateDao().getAll().filter { it.mediaId == mediaId && it.mediaType == mediaType }
 }

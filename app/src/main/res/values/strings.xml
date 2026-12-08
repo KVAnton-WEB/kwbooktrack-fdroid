@@ -22,6 +22,7 @@
     <string name="export_success_zip_format">Экспорт готов: %1$d книг, %2$d фильмов, %3$d фото</string>
     <string name="export_success_books_format">Экспорт готов: %1$d книг</string>
     <string name="export_success_movies_format">Экспорт готов: %1$d фильмов</string>
+    <string name="export_success_series_format">Экспорт готов: %1$d сериалов</string>
     <string name="export_failed_format">Не удалось экспортировать: %1$s</string>
     <string name="export_failed_unknown">Не удалось экспортировать: неизвестная ошибка</string>
     <string name="about_total_books">Всего книг: %1$d</string>
@@ -380,6 +381,7 @@
     <string name="error_generic">Что-то пошло не так</string>
     <string name="media_type_books">Книги</string>
     <string name="media_type_movies">Фильмы</string>
+    <string name="media_type_series">Сериалы</string>
     <string name="cd_add_movie">Добавить фильм</string>
     <string name="search_hint_movies">Название, режиссёр, актёр, тег…</string>
     <string name="empty_no_matches_movies">Нет фильмов, подходящих под фильтр</string>

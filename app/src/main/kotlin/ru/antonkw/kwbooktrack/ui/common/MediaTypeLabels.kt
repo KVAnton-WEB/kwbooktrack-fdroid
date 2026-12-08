@@ -15,4 +15,5 @@ val MediaType.mediaLabelRes: Int
     get() = when (this) {
         MediaType.BOOKS -> R.string.media_type_books
         MediaType.MOVIES -> R.string.media_type_movies
+        MediaType.SERIALS -> R.string.media_type_series
     }

@@ -184,11 +184,15 @@ fun AboutScreen(
     val exportSuccessZipFormat = stringResource(R.string.export_success_zip_format)
     val exportSuccessBooksFormat = stringResource(R.string.export_success_books_format)
     val exportSuccessMoviesFormat = stringResource(R.string.export_success_movies_format)
+    val exportSuccessSeriesFormat = stringResource(R.string.export_success_series_format)
     LaunchedEffect(exportState.lastManifest) {
         val m = exportState.lastManifest ?: return@LaunchedEffect
         // Подпись зависит от того, что выгрузили: в своём zip-бэкапе и книги,
         // и фильмы, а в родном `.tc` — одна коллекция.
         val text = when {
+            exportState.exportedKind == ExportKind.TELLICO &&
+                exportState.exportedMediaType == MediaType.SERIALS ->
+                exportSuccessSeriesFormat.format(m.counts.movies)
             exportState.exportedKind == ExportKind.TELLICO &&
                 exportState.exportedMediaType == MediaType.MOVIES ->
                 exportSuccessMoviesFormat.format(m.counts.movies)
