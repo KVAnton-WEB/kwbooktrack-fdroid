@@ -122,35 +122,38 @@ class SnapshotApplier @Inject constructor(
         val tags = applyTags(snapshot.tags, seriesId, MediaType.SERIALS)
         val photos = applyPhotos(snapshot.photos, seriesId, MediaType.SERIALS, notes.ids, assets, now)
 
-        // Сезоны и эпизоды — целиком: набор из архива заменяет текущий.
+        // Сезоны и эпизоды — только если архив их принёс: пустой набор (старый
+        // бэкап без секции `series`) не должен стирать то, что уже есть.
         // Прогресс привязан к паре (сезон, эпизод), поэтому перезапись
         // сезонов его не стирает.
-        seriesRepository.replaceSeasons(
-            seriesId,
-            snapshot.seasons.map { season ->
-                SeasonWithEpisodes(
-                    season = SeriesSeasonEntity(
-                        seriesId = seriesId,
-                        number = season.number,
-                        title = season.title,
-                        episodesCount = season.episodesCount,
-                        airDate = season.airDate,
-                    ),
-                    episodes = season.episodes.map { episode ->
-                        SeriesEpisodeEntity(
+        if (snapshot.seasons.isNotEmpty()) {
+            seriesRepository.replaceSeasons(
+                seriesId,
+                snapshot.seasons.map { season ->
+                    SeasonWithEpisodes(
+                        season = SeriesSeasonEntity(
                             seriesId = seriesId,
-                            seasonId = 0L,
-                            number = episode.number,
-                            title = episode.title,
-                            originalTitle = episode.originalTitle,
-                            durationMin = episode.durationMin,
-                            airDate = episode.airDate,
-                            description = episode.description,
-                        )
-                    },
-                )
-            },
-        )
+                            number = season.number,
+                            title = season.title,
+                            episodesCount = season.episodesCount,
+                            airDate = season.airDate,
+                        ),
+                        episodes = season.episodes.map { episode ->
+                            SeriesEpisodeEntity(
+                                seriesId = seriesId,
+                                seasonId = 0L,
+                                number = episode.number,
+                                title = episode.title,
+                                originalTitle = episode.originalTitle,
+                                durationMin = episode.durationMin,
+                                airDate = episode.airDate,
+                                description = episode.description,
+                            )
+                        },
+                    )
+                },
+            )
+        }
         // Отметки просмотра — без дублей: уже отмеченная пара сохраняет
         // прежнее время просмотра.
         seriesRepository.insertWatches(

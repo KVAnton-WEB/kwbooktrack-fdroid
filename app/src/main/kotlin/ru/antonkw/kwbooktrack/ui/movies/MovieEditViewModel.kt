@@ -287,7 +287,9 @@ class MovieEditViewModel @Inject constructor(
         )
     }
 
-    fun setUrl(value: String) = update { copy(url = value) }    fun setPlot(value: String) = update { copy(plot = value) }
+    fun setUrl(value: String) = update { copy(url = value) }
+
+    fun setPlot(value: String) = update { copy(plot = value) }
     fun setDownloaded(value: Boolean) = update { copy(isDownloaded = value) }
     fun setRating(value: Int?) = update { copy(rating = value) }
 
@@ -438,11 +440,13 @@ class MovieEditViewModel @Inject constructor(
         val seasonNumbers = mutableSetOf<Int>()
         val result = mutableListOf<SeasonWithEpisodes>()
         for (form in forms) {
-            val number = form.number.trim().toIntOrNull() ?: return null
+            // Номер сезона — положительный: нулевой и отрицательный — это
+            // не «номер», а season без номера.
+            val number = form.number.trim().toIntOrNull()?.takeIf { it > 0 } ?: return null
             if (!seasonNumbers.add(number)) return null
             val episodeNumbers = mutableSetOf<Int>()
             val episodes = form.episodes.map { episode ->
-                val episodeNumber = episode.number.trim().toIntOrNull() ?: return null
+                val episodeNumber = episode.number.trim().toIntOrNull()?.takeIf { it > 0 } ?: return null
                 if (!episodeNumbers.add(episodeNumber)) return null
                 val airDateRaw = episode.airDate.trim()
                 val airDate = if (airDateRaw.isEmpty()) null else parseDate(airDateRaw) ?: return null
@@ -470,7 +474,8 @@ class MovieEditViewModel @Inject constructor(
     }
 
     /** Даты просмотра фильма — по возрастанию, в виде строк формы. */
-    private fun loadWatchDates(primary: Long?, extra: List<Long>): List<String> {        val dates = (listOfNotNull(primary) + extra).sorted()
+    private fun loadWatchDates(primary: Long?, extra: List<Long>): List<String> {
+        val dates = (listOfNotNull(primary) + extra).sorted()
         if (dates.isEmpty()) return listOf("")
         return dates.map { DATE_FMT.format(it.toDayDate()) }
     }

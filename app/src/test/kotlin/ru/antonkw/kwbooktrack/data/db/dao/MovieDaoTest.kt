@@ -12,6 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import ru.antonkw.kwbooktrack.data.TestDb
 import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaSource
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 
@@ -46,7 +47,7 @@ class MovieDaoTest {
     @Test
     fun findByTitleAndYearMatchesEvenWhenYearIsNull() = runTest {
         dao.insert(sampleMovie(title = "Без года", year = null))
-        val found = dao.findByTitleAndYear("Без года", null)
+        val found = dao.findByTitleAndYear("Без года", null, MediaKind.MOVIE)
         assertThat(found).isNotNull()
     }
 

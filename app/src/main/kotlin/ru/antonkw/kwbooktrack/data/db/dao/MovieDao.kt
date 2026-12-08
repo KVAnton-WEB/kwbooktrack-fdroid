@@ -9,6 +9,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 
 @Dao
@@ -36,14 +37,17 @@ interface MovieDao {
      * Ключ слияния при импорте — название и год: у фильма нет ISBN.
      *
      * `year IS :year` — а не `=`, чтобы фильм без года находился по году null.
+     *
+     * Вид строки — часть ключа: сериал и фильм с одинаковым названием —
+     * разные записи, и сливать их нельзя.
      */
     @Query(
         """
-        SELECT * FROM movies WHERE title = :title AND year IS :year
+        SELECT * FROM movies WHERE title = :title AND year IS :year AND kind = :kind
         ORDER BY updated_at DESC LIMIT 1
         """,
     )
-    suspend fun findByTitleAndYear(title: String, year: Int?): MovieEntity?
+    suspend fun findByTitleAndYear(title: String, year: Int?, kind: MediaKind): MovieEntity?
 
     @RawQuery(observedEntities = [MovieEntity::class])
     fun rawSearch(query: SupportSQLiteQuery): Flow<List<MovieEntity>>
@@ -81,14 +85,16 @@ interface MovieDao {
         // Точное совпадение по id архива: та же самая строка, её надо обновить.
         if (snapshotId > 0L) {
             val byId = findById(snapshotId)
-            if (byId != null && byId.title == movie.title) {
+            // Разного вида строки не сливаем: сериал не должен превратиться
+            // в фильм из-за одинакового id в архиве.
+            if (byId != null && byId.title == movie.title && byId.kind == movie.kind) {
                 update(movie.mergeWith(byId))
                 return byId.id
             }
         }
         // Слабый ключ — название и год: так совпадают и два разных фильма.
         // Заполненные поля существующей строки не трогаем.
-        val existing = findByTitleAndYear(movie.title, movie.year)
+        val existing = findByTitleAndYear(movie.title, movie.year, movie.kind)
         return if (existing != null) {
             update(movie.mergeIntoExisting(existing))
             existing.id

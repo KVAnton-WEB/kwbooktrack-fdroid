@@ -95,7 +95,8 @@ data class WatchJson(
     val watchedAt: Long = 0L,
 )
 
-/** Заметка книги: вид (`NOTE`/`QUOTE`/`REVIEW`), страница, текст и дата. */@Serializable
+/** Заметка: вид (`NOTE`/`QUOTE`/`REVIEW`), страница, текст и дата. */
+@Serializable
 data class NoteJson(
     val kind: String = "NOTE",
     val page: Int? = null,

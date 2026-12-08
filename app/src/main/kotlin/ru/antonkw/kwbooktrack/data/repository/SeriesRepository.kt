@@ -91,12 +91,10 @@ class SeriesRepository @Inject constructor(
         episodeNumber: Int,
         watchedAt: Long,
     ): Int = database.withTransaction {
-        val seasonNumbers = seriesDao.getSeasons()
-            .filter { it.seriesId == seriesId }
+        val seasonNumbers = seriesDao.getSeasonsOf(seriesId)
             .associate { it.id to it.number }
         val target = seasonNumber to episodeNumber
-        val toMark = seriesDao.getEpisodes()
-            .filter { it.seriesId == seriesId }
+        val toMark = seriesDao.getEpisodesOf(seriesId)
             .mapNotNull { episode -> seasonNumbers[episode.seasonId]?.let { it to episode } }
             .filter { (season, episode) ->
                 season < target.first || (season == target.first && episode.number <= target.second)

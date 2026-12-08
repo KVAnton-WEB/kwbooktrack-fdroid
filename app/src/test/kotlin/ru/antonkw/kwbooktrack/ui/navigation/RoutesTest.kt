@@ -19,4 +19,14 @@ class RoutesTest {
         assertThat(Routes.noteEditor(7, MediaType.MOVIES))
             .isEqualTo("notes/new/7/MOVIES?kind=NOTE")
     }
+
+    @Test
+    fun `series routes carry the kind filled in`() {
+        // Маршрут сериала объявлен с `?kind={kind}`, но переходить надо по
+        // готовой строке: незаполненный плейсхолдер ушёл бы в маршрут как
+        // текст, и редактор сохранил бы фильм вместо сериала.
+        assertThat(Routes.addSeries()).isEqualTo("series/new?kind=SERIES")
+        assertThat(Routes.editSeries(7)).isEqualTo("series/7/edit?kind=SERIES")
+        assertThat(Routes.seriesDetail(7)).isEqualTo("series/7")
+    }
 }

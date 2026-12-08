@@ -200,6 +200,99 @@ class ImportKwBooktrackZipSeriesTest {
         assertThat(movie.title).isEqualTo("Старый фильм")
     }
 
+    @Test
+    fun importDoesNotMergeSeriesIntoFilmWithSameTitle() = runBlocking {
+        // В базе уже есть фильм с тем же названием и годом. Сериал — другая
+        // строка: слить их нельзя, иначе сериал стал бы фильмом, а его
+        // сезоны и прогресс повисли бы на фильме.
+        targetDb.movieDao().insert(
+            MovieEntity(
+                title = "Тьма",
+                year = 2020,
+                createdAt = 1L,
+                updatedAt = 1L,
+            ),
+        )
+        seedSeries()
+        val file = export()
+
+        importUseCase(file, outputDir)
+
+        val movies = targetDb.movieDao().getAll()
+        assertThat(movies).hasSize(2)
+        assertThat(movies.count { it.kind == MediaKind.SERIES }).isEqualTo(1)
+        assertThat(movies.count { it.kind == MediaKind.MOVIE }).isEqualTo(1)
+        // Сезоны и прогресс — у сериала, не у фильма.
+        val series = movies.first { it.kind == MediaKind.SERIES }
+        assertThat(targetDb.seriesDao().getSeasons().map { it.seriesId })
+            .containsExactly(series.id)
+        Unit
+    }
+
+    @Test
+    fun importWithoutSeriesSectionKeepsExistingSeasons() = runBlocking {
+        // В архиве секция `series` пуста — сезоны и эпизоды уже имеющегося
+        // сериала стирать нельзя: в архиве о них ничего нет.
+        val seriesId = seedTargetSeries()
+        val file = writeArchiveWithoutSeriesSection()
+
+        importUseCase(file, outputDir)
+
+        assertThat(targetDb.movieDao().findById(seriesId)).isNotNull()
+        assertThat(targetDb.seriesDao().getSeasons()).isNotEmpty()
+        assertThat(targetDb.seriesDao().getEpisodes()).isNotEmpty()
+        Unit
+    }
+
+    /** Сериал с сезоном и эпизодом — в целевой базе. */
+    private suspend fun seedTargetSeries(): Long {
+        val id = MovieRepository(
+            targetDb.movieDao(),
+            NoOpCoverStorage,
+            PhotoRepository(targetDb.photoDao(), NoOpPhotoStorage),
+        ).insert(
+            MovieEntity(
+                title = "Тьма",
+                kind = MediaKind.SERIES,
+                createdAt = 1L,
+                updatedAt = 1L,
+            ),
+        )
+        val seasonId = targetDb.seriesDao().insertSeasons(
+            listOf(SeriesSeasonEntity(seriesId = id, number = 1, title = "Первый сезон")),
+        ).single()
+        targetDb.seriesDao().insertEpisodes(
+            listOf(SeriesEpisodeEntity(seasonId = seasonId, seriesId = id, number = 1)),
+        )
+        return id
+    }
+
+    /** Архив со строкой сериала, но без секции `series` в `extra.json`. */
+    private fun writeArchiveWithoutSeriesSection(): File {
+        val file = File(tempDir, "no-series-section.zip")
+        ZipOutputStream(file.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("manifest.json"))
+            zip.write(
+                ("{" +
+                    "\"schemaVersion\":1,\"appVersion\":\"0.10.0\",\"exportedAt\":0," +
+                    "\"source\":\"kwbooktrack\"," +
+                    "\"counts\":{\"books\":0,\"sessions\":0,\"notes\":0,\"quotes\":0," +
+                    "\"photos\":0,\"tags\":0,\"series\":1}}").toByteArray(),
+            )
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("books.csv"))
+            zip.write("title;author;language;status;created_at;updated_at;source\n".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("movies.csv"))
+            zip.write(
+                ("title;year;source;id;created_at;updated_at;kind\n" +
+                    "Тьма;2020;MANUAL;1;1;1;SERIES\n").toByteArray(),
+            )
+            zip.closeEntry()
+        }
+        return file
+    }
+
     private suspend fun seedSeries(): Long {
         val id = MovieRepository(sourceDb.movieDao(), NoOpCoverStorage, PhotoRepository(sourceDb.photoDao(), NoOpPhotoStorage))
             .insert(

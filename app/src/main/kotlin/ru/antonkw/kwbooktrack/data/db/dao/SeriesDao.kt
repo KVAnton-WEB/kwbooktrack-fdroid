@@ -45,11 +45,23 @@ interface SeriesDao {
     @Query("SELECT * FROM series_seasons")
     suspend fun getSeasons(): List<SeriesSeasonEntity>
 
+    /** Сезоны одного сериала — отметка прогресса не читает чужие строки. */
+    @Query("SELECT * FROM series_seasons WHERE series_id = :seriesId")
+    suspend fun getSeasonsOf(seriesId: Long): List<SeriesSeasonEntity>
+
     @Query("SELECT * FROM series_episodes")
     suspend fun getEpisodes(): List<SeriesEpisodeEntity>
 
+    /** Эпизоды одного сериала. */
+    @Query("SELECT * FROM series_episodes WHERE series_id = :seriesId")
+    suspend fun getEpisodesOf(seriesId: Long): List<SeriesEpisodeEntity>
+
     @Query("SELECT * FROM series_episode_watches")
     suspend fun getWatches(): List<EpisodeWatchEntity>
+
+    /** Отметки просмотра одного сериала. */
+    @Query("SELECT * FROM series_episode_watches WHERE series_id = :seriesId")
+    suspend fun getWatchesOf(seriesId: Long): List<EpisodeWatchEntity>
 
     @Insert
     suspend fun insertSeasons(seasons: List<SeriesSeasonEntity>): List<Long>
@@ -83,8 +95,7 @@ interface SeriesDao {
     suspend fun deleteWatchesNotIn(seriesId: Long, kept: List<Pair<Int, Int>>): Int {
         val keptSet = kept.toSet()
         var deleted = 0
-        for (watch in getWatches()) {
-            if (watch.seriesId != seriesId) continue
+        for (watch in getWatchesOf(seriesId)) {
             if ((watch.seasonNumber to watch.episodeNumber) !in keptSet) {
                 deleted += deleteWatch(watch.seriesId, watch.seasonNumber, watch.episodeNumber)
             }

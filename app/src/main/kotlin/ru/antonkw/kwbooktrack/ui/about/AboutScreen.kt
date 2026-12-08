@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
 import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
 import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.exporter.AppVersionProvider
+import ru.antonkw.kwbooktrack.data.exporter.ExportCounts
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.media.MediaTypeStore
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
@@ -98,6 +99,24 @@ data class AboutInfo(
     val totalSeries: Int,
     val watchedEpisodes: Int,
 )
+
+/**
+ * Число, о котором говорит подпись об успехе экспорта `.tc`.
+ *
+ * Сериалы лежат в той же таблице, что и фильмы, но считаются отдельно: у
+ * выгрузки сериалов счётчик фильмов пуст, и подпись «0 сериалов» была бы
+ * враньём.
+ */
+internal fun exportSuccessCount(
+    kind: ExportKind?,
+    mediaType: MediaType?,
+    counts: ExportCounts,
+): Int = when {
+    kind != ExportKind.TELLICO -> counts.books
+    mediaType == MediaType.SERIALS -> counts.series
+    mediaType == MediaType.MOVIES -> counts.movies
+    else -> counts.books
+}
 
 @HiltViewModel
 class AboutViewModel @Inject constructor(
@@ -203,17 +222,17 @@ fun AboutScreen(
         val m = exportState.lastManifest ?: return@LaunchedEffect
         // Подпись зависит от того, что выгрузили: в своём zip-бэкапе и книги,
         // и фильмы, а в родном `.tc` — одна коллекция.
-        val text = when {
-            exportState.exportedKind == ExportKind.TELLICO &&
-                exportState.exportedMediaType == MediaType.SERIALS ->
-                exportSuccessSeriesFormat.format(m.counts.movies)
-            exportState.exportedKind == ExportKind.TELLICO &&
-                exportState.exportedMediaType == MediaType.MOVIES ->
-                exportSuccessMoviesFormat.format(m.counts.movies)
-            exportState.exportedKind == ExportKind.TELLICO ->
-                exportSuccessBooksFormat.format(m.counts.books)
-            else ->
-                exportSuccessZipFormat.format(m.counts.books, m.counts.movies, m.counts.photos)
+        val text = if (exportState.exportedKind == ExportKind.TELLICO) {
+            val format = when (exportState.exportedMediaType) {
+                MediaType.SERIALS -> exportSuccessSeriesFormat
+                MediaType.MOVIES -> exportSuccessMoviesFormat
+                else -> exportSuccessBooksFormat
+            }
+            format.format(
+                exportSuccessCount(exportState.exportedKind, exportState.exportedMediaType, m.counts),
+            )
+        } else {
+            exportSuccessZipFormat.format(m.counts.books, m.counts.movies, m.counts.photos)
         }
         snackbarHostState.showSnackbar(text)
         exportViewModel.acknowledge()

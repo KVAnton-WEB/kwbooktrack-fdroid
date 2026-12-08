@@ -249,9 +249,14 @@ class MovieDetailViewModel @Inject constructor(
             // Файлы фото удаляет репозиторий: он читает пути до удаления
             // строк и снимает их с диска. Здесь второй раз удалять нечего —
             // два места с одной логикой расходятся при правке.
-            movieRepository.deleteById(movieId, mediaType)
-            // Сезоны, эпизоды и отметки просмотра сериала — тоже его.
-            if (kind == MediaKind.SERIES) seriesRepository.deleteForSeries(movieId)
+            //
+            // Одной транзакцией: строки сериала и его сезоны — одно целое, и
+            // падение между их удалениями оставило бы сирот.
+            database.withTransaction {
+                movieRepository.deleteById(movieId, mediaType)
+                // Сезоны, эпизоды и отметки просмотра сериала — тоже его.
+                if (kind == MediaKind.SERIES) seriesRepository.deleteForSeries(movieId)
+            }
             _deleted.value = true
         }
     }

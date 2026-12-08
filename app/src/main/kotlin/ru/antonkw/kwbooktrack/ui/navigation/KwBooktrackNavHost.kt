@@ -64,7 +64,16 @@ object Routes {
     fun seriesDetail(seriesId: Long) = "series/$seriesId"
     fun editBook(bookId: Long) = "books/$bookId/edit"
     fun editMovie(movieId: Long) = "movies/$movieId/edit"
-    fun editSeries(seriesId: Long) = "series/$seriesId/edit"
+
+    /**
+     * Переход к сериалу — вид записи заполнен.
+     *
+     * В маршруте `kind={kind}` — плейсхолдер: переходить по нему нельзя, в
+     * маршрут уехал бы текст `{kind}`, и редактор сохранил бы фильм.
+     */
+    fun addSeries(): String = "series/new?kind=${MediaKind.SERIES.name}"
+
+    fun editSeries(seriesId: Long): String = "series/$seriesId/edit?kind=${MediaKind.SERIES.name}"
 
     fun noteEditor(mediaId: Long, mediaType: MediaType, kind: NoteKind = NoteKind.NOTE): String =
         "notes/new/$mediaId/${mediaType.name}?kind=${kind.name}"
@@ -96,7 +105,7 @@ fun KwBooktrackNavHost() {
                     navController.navigate(
                         when (mediaType) {
                             MediaType.MOVIES -> Routes.ADD_MOVIE
-                            MediaType.SERIALS -> Routes.ADD_SERIES
+                            MediaType.SERIALS -> Routes.addSeries()
                             else -> Routes.ADD_BOOK
                         },
                     )

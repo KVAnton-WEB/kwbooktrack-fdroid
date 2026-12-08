@@ -144,6 +144,20 @@ class SeriesEditViewModelTest {
     }
 
     @Test
+    fun saveRejectsZeroSeasonNumber() = runTest(dispatcher) {
+        // Номер нулевой — это не «номер», а значит сезон без номера.
+        val vm = newVm()
+        vm.setTitle("Тьма")
+        vm.addSeason()
+        vm.setSeasonNumber(0, "0")
+        vm.save()
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.error).isEqualTo(MovieEditError.INVALID_SEASON)
+        assertThat(movies.getAll()).isEmpty()
+    }
+
+    @Test
     fun editingSeriesLoadsSeasons() = runTest(dispatcher) {
         val id = savedSeries()
 
