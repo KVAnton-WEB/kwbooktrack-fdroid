@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ru.antonkw.kwbooktrack.R
@@ -54,9 +55,15 @@ fun SeriesSeasonsSection(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = stringResource(
-                    R.string.series_progress_summary,
+                // Формы множественного числа: «1 сезон · 2 эпизода», а не
+                // «1 сезонов · 2 эпизодов».
+                text = pluralStringResource(
+                    R.plurals.series_seasons_count,
                     progress.seasonsCount,
+                    progress.seasonsCount,
+                ) + " · " + pluralStringResource(
+                    R.plurals.series_episodes_count,
+                    progress.episodesCount,
                     progress.episodesCount,
                 ),
                 style = MaterialTheme.typography.titleMedium,

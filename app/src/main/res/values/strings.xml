@@ -433,7 +433,18 @@
     <string name="series_edit_title">Редактирование сериала</string>
     <string name="series_add_title">Новый сериал</string>
     <string name="series_seasons_title">Сезоны и эпизоды</string>
-    <string name="series_progress_summary">%1$d сезонов · %2$d эпизодов</string>
+    <plurals name="series_seasons_count">
+        <item quantity="one">%d сезон</item>
+        <item quantity="few">%d сезона</item>
+        <item quantity="many">%d сезонов</item>
+        <item quantity="other">%d сезонов</item>
+    </plurals>
+    <plurals name="series_episodes_count">
+        <item quantity="one">%d эпизод</item>
+        <item quantity="few">%d эпизода</item>
+        <item quantity="many">%d эпизодов</item>
+        <item quantity="other">%d эпизодов</item>
+    </plurals>
     <string name="series_progress_current">S%1$dE%2$d</string>
     <string name="series_season_fallback">Сезон %1$d</string>
     <string name="series_episode_stopped_here">здесь остановился</string>
