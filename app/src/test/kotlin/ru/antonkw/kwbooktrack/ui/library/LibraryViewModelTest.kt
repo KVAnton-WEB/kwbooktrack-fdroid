@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -29,6 +30,7 @@ import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
 import ru.antonkw.kwbooktrack.data.repository.SessionRepository
+import ru.antonkw.kwbooktrack.data.settings.SettingsStore
 import ru.antonkw.kwbooktrack.data.time.toDayMs
 import ru.antonkw.kwbooktrack.ui.common.PeriodOption
 import java.time.LocalDate
@@ -42,12 +44,14 @@ class LibraryViewModelTest {
     private lateinit var sessionRepository: SessionRepository
     private lateinit var mediaDates: MediaDateRepository
     private lateinit var mediaTypeStore: MediaTypeStore
+    private lateinit var settings: SettingsStore
     private val dispatcher = StandardTestDispatcher()
 
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         db = TestDb.createInMemory(ApplicationProvider.getApplicationContext())
+        settings = SettingsStore(ApplicationProvider.getApplicationContext())
         val photoRepository = PhotoRepository(db.photoDao(), NoOpPhotoStorage)
         repository = BookRepository(db.bookDao(), db.tagDao(), NoOpCoverStorage, photoRepository)
         movies = MovieRepository(db.movieDao(), NoOpCoverStorage, photoRepository)
@@ -68,6 +72,8 @@ class LibraryViewModelTest {
     ) = LibraryViewModel(
         repository, movies, sessionRepository, mediaDates, mediaTypeStore, saved,
         ru.antonkw.kwbooktrack.data.repository.TagRepository(db.tagDao()),
+        ru.antonkw.kwbooktrack.data.repository.SeriesRepository(db.seriesDao(), db),
+        settings,
     ).also {
         TestViewModels.track(it)
     }
@@ -104,9 +110,42 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun savedStateRestoresLayout() = runTest(dispatcher) {
-        val viewModel = viewModel(androidx.lifecycle.SavedStateHandle(mapOf("isGrid" to true)))
+    fun toggleLayoutUsesLayoutOfNewMediaTypeBeforeCollectorRuns() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.toggleLayout() // книги — плитка
         assertThat(viewModel.currentLayout.value).isTrue()
+
+        // Тип сменился, коллектор раскладки ещё не отработал: флип должен
+        // считаться от сохранённой раскладки фильмов, а не от книжной.
+        viewModel.setMediaType(MediaType.MOVIES)
+        viewModel.toggleLayout()
+
+        assertThat(viewModel.currentLayout.value).isTrue()
+        assertThat(settings.gridLayout(MediaType.MOVIES)).isTrue()
+        assertThat(settings.gridLayout(MediaType.BOOKS)).isTrue()
+    }
+
+    @Test
+    fun layoutIsRememberedSeparatelyPerMediaType() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.toggleLayout()
+        assertThat(viewModel.currentLayout.value).isTrue()
+
+        viewModel.setMediaType(MediaType.MOVIES)
+        advanceUntilIdle()
+        assertThat(viewModel.currentLayout.value).isFalse()
+        viewModel.toggleLayout()
+
+        viewModel.setMediaType(MediaType.SERIALS)
+        advanceUntilIdle()
+        assertThat(viewModel.currentLayout.value).isFalse()
+
+        // «Перезапуск»: раскладку читаем из настроек, а не из состояния экрана.
+        val restarted = viewModel()
+        assertThat(restarted.currentLayout.value).isFalse()
+        restarted.setMediaType(MediaType.BOOKS)
+        advanceUntilIdle()
+        assertThat(restarted.currentLayout.value).isTrue()
     }
 
     @Test
@@ -319,6 +358,7 @@ class LibraryViewModelTest {
         when (it) {
             is LibraryItem.Book -> it.book.title
             is LibraryItem.Movie -> it.movie.title
+            is LibraryItem.Series -> it.movie.title
         }
     }
 

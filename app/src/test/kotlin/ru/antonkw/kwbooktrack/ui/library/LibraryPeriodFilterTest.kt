@@ -110,6 +110,8 @@ class LibraryPeriodFilterTest {
             mediaTypeStore,
             androidx.lifecycle.SavedStateHandle(),
             ru.antonkw.kwbooktrack.data.repository.TagRepository(db.tagDao()),
+            ru.antonkw.kwbooktrack.data.repository.SeriesRepository(db.seriesDao(), db),
+            ru.antonkw.kwbooktrack.data.settings.SettingsStore(ApplicationProvider.getApplicationContext()),
         )
         TestViewModels.track(vm)
         return vm

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
@@ -58,25 +59,36 @@ class NotesListViewModel @Inject constructor(
 
     val uiState: StateFlow<NotesListUiState> = combine(notesFlow, booksFlow, moviesFlow) { notes, books, movies ->
         val booksById = books.associateBy { it.id }
-        val moviesById = movies.associateBy { it.id }
+        // Сериалы лежат в таблице `movies`, поэтому фильмы и сериалы делят
+        // id: искать надо по паре (id, вид строки).
+        val moviesById = movies.filter { it.kind == MediaKind.MOVIE }.associateBy { it.id }
+        val seriesById = movies.filter { it.kind == MediaKind.SERIES }.associateBy { it.id }
         val items = notes
             .filter { it.kind != NoteKind.REVIEW }
             .map { note ->
-                // Владелец — книга или фильм: id у них считаются независимо,
-                // поэтому ищет по паре (id, тип).
+                // Владелец — книга, фильм или сериал: id у них считаются
+                // независимо, поэтому ищем по паре (id, тип).
                 // Заголовок может быть null — владельца удалили. Текст
                 // подставляет экран: в ViewModel живут строки ресурсов, а не
                 // зашитый русский текст.
                 val title: String?
                 val subtitle: String
-                if (note.mediaType == MediaType.MOVIES) {
-                    val movie = moviesById[note.mediaId]
-                    title = movie?.title
-                    subtitle = movie?.director.orEmpty()
-                } else {
-                    val book = booksById[note.mediaId]
-                    title = book?.title
-                    subtitle = book?.author.orEmpty()
+                when (note.mediaType) {
+                    MediaType.MOVIES -> {
+                        val movie = moviesById[note.mediaId]
+                        title = movie?.title
+                        subtitle = movie?.director.orEmpty()
+                    }
+                    MediaType.SERIALS -> {
+                        val series = seriesById[note.mediaId]
+                        title = series?.title
+                        subtitle = series?.director.orEmpty()
+                    }
+                    MediaType.BOOKS -> {
+                        val book = booksById[note.mediaId]
+                        title = book?.title
+                        subtitle = book?.author.orEmpty()
+                    }
                 }
                 NoteListItem(
                     note = note,

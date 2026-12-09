@@ -4,6 +4,7 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import ru.antonkw.kwbooktrack.data.db.dao.MovieDao
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.storage.CoverStorage
@@ -34,12 +35,29 @@ class MovieRepository @Inject constructor(
      */
     suspend fun getAll(): List<MovieEntity> = movieDao.getAll()
 
-    fun search(query: String, extraIds: Set<Long> = emptySet()): Flow<List<MovieEntity>> {
+    /**
+     * Поиск по названию, людям и тегам — с фильтром по виду строки.
+     *
+     * @param kind фильм или сериал: сериалы лежат в той же таблице `movies`,
+     *   но в поиске фильма их быть не должно.
+     */
+    fun search(
+        query: String,
+        extraIds: Set<Long> = emptySet(),
+        kind: MediaKind = MediaKind.MOVIE,
+    ): Flow<List<MovieEntity>> {
         val tokens = query.lowercase()
             .split(Regex("\\s+"))
             .map { it.filter { ch -> ch.isLetterOrDigit() } }
             .filter { it.isNotEmpty() }
-        if (tokens.isEmpty()) return movieDao.observeAll()
+        if (tokens.isEmpty()) {
+            return movieDao.rawSearch(
+                SimpleSQLiteQuery(
+                    "SELECT * FROM movies WHERE kind = ? ORDER BY updated_at DESC",
+                    arrayOf<Any>(kind.name),
+                ),
+            )
+        }
         val conditions = tokens.joinToString(" AND ") {
             // Every LIKE target is already lowercased on write (withSearchKeys),
             // and the token above is lowercased too, so both sides of the
@@ -56,10 +74,10 @@ class MovieRepository @Inject constructor(
         } else {
             "($conditions OR id IN (${extraIds.joinToString(",") { "?" }}))"
         }
-        val sql = "SELECT * FROM movies WHERE $where ORDER BY updated_at DESC"
+        val sql = "SELECT * FROM movies WHERE $where AND kind = ? ORDER BY updated_at DESC"
         // bindArgs removes the only way a token-derived literal could end up in
         // the SQL string itself; ids — числа из Long, не строки.
-        val args = (tokens.flatMap { token -> List(2) { "%$token%" } } + extraIds.toList())
+        val args = (tokens.flatMap { token -> List(2) { "%$token%" } } + extraIds.toList() + kind.name)
             .toTypedArray()
         return movieDao.rawSearch(SimpleSQLiteQuery(sql, args))
     }
@@ -99,10 +117,16 @@ class MovieRepository @Inject constructor(
     suspend fun upsertFromImport(movie: MovieEntity, snapshotId: Long = 0L): Long =
         movieDao.upsertFromImport(withSearchKeys(movie), snapshotId)
 
-    suspend fun deleteById(id: Long): Int {
+    /**
+     * Удалить фильм или сериал вместе с его содержимым.
+     *
+     * @param mediaType тип носителя: фильмы и сериалы лежат в одной таблице
+     *   `movies`, но заметки, фото и даты у них свои.
+     */
+    suspend fun deleteById(id: Long, mediaType: MediaType = MediaType.MOVIES): Int {
         val coverPath = movieDao.findById(id)?.coverPath
-        val photoPaths = photoRepository.observeByMedia(id, MediaType.MOVIES).first().map { it.path }
-        val rows = movieDao.deleteWithContent(id)
+        val photoPaths = photoRepository.observeByMedia(id, mediaType).first().map { it.path }
+        val rows = movieDao.deleteWithContent(id, mediaType.name)
         if (rows > 0) {
             photoRepository.deleteFiles(photoPaths)
             coverStorage.delete(coverPath)
@@ -111,7 +135,8 @@ class MovieRepository @Inject constructor(
     }
 
     /** Счётчик фильмов потоком — без загрузки строк. */
-    fun observeCount(): Flow<Int> = movieDao.observeCount()
+    fun observeCount(kind: MediaKind = MediaKind.MOVIE): Flow<Int> =
+        movieDao.observeCountByKind(kind.name)
 
     private fun withSearchKeys(movie: MovieEntity): MovieEntity = movie.copy(
         titleSearch = listOfNotNull(movie.title, movie.originalTitle)

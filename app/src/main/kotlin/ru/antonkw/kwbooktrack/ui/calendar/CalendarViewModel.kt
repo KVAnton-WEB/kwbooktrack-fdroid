@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.media.MediaTypeStore
@@ -22,6 +24,7 @@ import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.SessionRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.stats.StatsCalculator
 import ru.antonkw.kwbooktrack.data.time.toDayDate
 import ru.antonkw.kwbooktrack.data.time.toLocalDayStartMs
@@ -44,6 +47,8 @@ data class CalendarDay(
     val pages: Int = 0,
     /** Минуты просмотра — для фильмов. */
     val minutes: Int = 0,
+    /** Просмотренные эпизоды — для сериалов. */
+    val episodes: Int = 0,
 )
 
 /**
@@ -73,6 +78,7 @@ class CalendarViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val mediaDateRepository: MediaDateRepository,
     private val mediaTypeStore: MediaTypeStore,
+    private val seriesRepository: SeriesRepository,
 ) : ViewModel() {
 
     private val _month = MutableStateFlow(YearMonth.now())
@@ -107,12 +113,20 @@ class CalendarViewModel @Inject constructor(
 
     private fun buildStateForMonth(month: YearMonth) =
         mediaTypeStore.type.flatMapLatest { type ->
-            if (type == MediaType.MOVIES) {
-                combine(movieRepository.observeAll(), mediaDateRepository.observeAll()) { movies, dates ->
+            when (type) {
+                MediaType.MOVIES -> combine(
+                    movieRepository.observeAll(),
+                    mediaDateRepository.observeAll(),
+                ) { movies, dates ->
                     buildMonth(month, movies, extrasByOwner(dates))
                 }
-            } else {
-                combine(
+                MediaType.SERIALS -> combine(
+                    movieRepository.search("", kind = MediaKind.SERIES),
+                    seriesRepository.observeAllWatches(),
+                ) { series, watches ->
+                    buildSeriesMonth(month, series, watches)
+                }
+                else -> combine(
                     bookRepository.observeAll(),
                     sessionRepository.observeAll(),
                     mediaDateRepository.observeAll(),
@@ -121,6 +135,28 @@ class CalendarViewModel @Inject constructor(
                 }
             }
         }
+
+    /** Месяц сериалов: дни просмотра эпизодов и их число. */
+    private fun buildSeriesMonth(
+        month: YearMonth,
+        series: List<MovieEntity>,
+        watches: List<EpisodeWatchEntity>,
+    ): CalendarUiState {
+        val seriesById = series.associateBy { it.id }
+        val watchesByDate = watches.groupBy { it.watchedAt.toDayDate() }
+        return monthGrid(month) { date ->
+            val dayWatches = watchesByDate[date].orEmpty()
+            CalendarDay(
+                date = date,
+                // Одна плитка на сериал в день: два просмотренных эпизода
+                // видно по их числу.
+                books = dayWatches.mapNotNull { seriesById[it.seriesId] }
+                    .distinctBy { it.id }
+                    .map { it.toCalendarBook() },
+                episodes = dayWatches.size,
+            )
+        }
+    }
 
     /** Книжный месяц: дни чтения, дочитанные книги и страницы. */
     private fun buildMonth(

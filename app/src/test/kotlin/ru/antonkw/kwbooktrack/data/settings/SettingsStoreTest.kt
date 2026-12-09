@@ -8,6 +8,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 
 /** Настройки темы и языка: сохраняются и применяются к ресурсам. */
 @RunWith(RobolectricTestRunner::class)
@@ -38,6 +39,16 @@ class SettingsStoreTest {
         assertThat(SettingsStore.themeMode(context)).isEqualTo(ThemeMode.LIGHT)
         assertThat(SettingsStore.language(context)).isEqualTo(AppLanguage.ENGLISH)
         assertThat(SettingsStore.languageTag(context)).isEqualTo("en")
+    }
+
+    @Test
+    fun gridLayoutIsKeptPerMediaType() {
+        val store = SettingsStore(context)
+        store.setGridLayout(MediaType.BOOKS, true)
+
+        assertThat(store.gridLayout(MediaType.BOOKS)).isTrue()
+        assertThat(store.gridLayout(MediaType.MOVIES)).isFalse()
+        assertThat(store.gridLayout(MediaType.SERIALS)).isFalse()
     }
 
     @Test

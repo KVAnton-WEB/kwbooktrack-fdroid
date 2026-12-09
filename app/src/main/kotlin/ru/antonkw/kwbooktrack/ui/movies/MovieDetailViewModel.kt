@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
@@ -22,7 +23,10 @@ import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.NoteRepository
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.repository.TagRepository
+import ru.antonkw.kwbooktrack.data.time.toDayMs
+import java.time.LocalDate
 import javax.inject.Inject
 
 data class MovieDetailUiState(
@@ -34,6 +38,37 @@ data class MovieDetailUiState(
     val allTags: List<String> = emptyList(),
     /** Даты просмотра — по возрастанию. */
     val dates: List<Long> = emptyList(),
+    /** Прогресс сериала — у фильма пусто. */
+    val seriesProgress: SeriesProgressUi? = null,
+    /** Сезоны сериала с эпизодами — у фильма пусто. */
+    val seasons: List<SeriesSeasonUi> = emptyList(),
+)
+
+/** Эпизод сериала в состоянии карточки. */
+data class SeriesEpisodeUi(
+    val number: Int,
+    val title: String?,
+    val originalTitle: String?,
+    val durationMin: Int?,
+    val watched: Boolean,
+    val isCurrent: Boolean,
+)
+
+/** Сезон сериала в состоянии карточки. */
+data class SeriesSeasonUi(
+    val number: Int,
+    val title: String?,
+    val episodes: List<SeriesEpisodeUi>,
+    val watchedCount: Int,
+)
+
+/** Прогресс сериала: сколько сезонов, эпизодов и где остановились. */
+data class SeriesProgressUi(
+    val seasonsCount: Int,
+    val episodesCount: Int,
+    val watchedCount: Int,
+    val currentSeason: Int?,
+    val currentEpisode: Int?,
 )
 
 /**
@@ -53,26 +88,74 @@ class MovieDetailViewModel @Inject constructor(
     private val photoRepository: PhotoRepository,
     private val tagRepository: TagRepository,
     private val mediaDateRepository: MediaDateRepository,
+    private val seriesRepository: SeriesRepository,
     private val database: ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase,
 ) : ViewModel() {
 
-    private val movieId: Long = savedStateHandle.get<Long>(KEY_MOVIE_ID) ?: -1L
+    /** Фильм это или сериал — по маршруту. */
+    private val kind: MediaKind = savedStateHandle.get<String>(KEY_MEDIA_KIND)
+        ?.let { raw -> runCatching { MediaKind.valueOf(raw) }.getOrNull() }
+        ?: MediaKind.MOVIE
+
+    /** У сериала заметки, фото, теги и даты — с типом SERIALS. */
+    private val mediaType: MediaType =
+        if (kind == MediaKind.SERIES) MediaType.SERIALS else MediaType.MOVIES
+
+    private val movieId: Long =
+        savedStateHandle.get<Long>(KEY_MOVIE_ID) ?: savedStateHandle.get<Long>(KEY_SERIES_ID) ?: -1L
 
     private val _deleted = MutableStateFlow(false)
     val deleted: StateFlow<Boolean> = _deleted.asStateFlow()
 
     val state: StateFlow<MovieDetailUiState> = combine(
         movieRepository.observeById(movieId),
-        noteRepository.observeByMedia(movieId, MediaType.MOVIES),
-        photoRepository.observeByMedia(movieId, MediaType.MOVIES),
+        noteRepository.observeByMedia(movieId, mediaType),
+        photoRepository.observeByMedia(movieId, mediaType),
         // Теги, их подсказки и даты — одним потоком: у combine пять аргументов.
         combine(
-            tagRepository.observeTagsOfMedia(movieId, MediaType.MOVIES),
+            tagRepository.observeTagsOfMedia(movieId, mediaType),
             tagRepository.observeAllNames(),
-            mediaDateRepository.observeFor(movieId, MediaType.MOVIES),
+            mediaDateRepository.observeFor(movieId, mediaType),
         ) { tags, allTags, extraDates -> Triple(tags, allTags, extraDates) },
-    ) { movie, notes, photos, tagsAndDates ->
+        // Сезоны, эпизоды и отметки просмотра — тоже одним потоком.
+        combine(
+            seriesRepository.observeSeasons(movieId),
+            seriesRepository.observeEpisodes(movieId),
+            seriesRepository.observeWatches(movieId),
+        ) { seasons, episodes, watches -> Triple(seasons, episodes, watches) },
+    ) { movie, notes, photos, tagsAndDates, seriesData ->
         val (tags, allTags, extraDates) = tagsAndDates
+        val (seasons, episodes, watches) = seriesData
+        val isSeries = movie?.kind == MediaKind.SERIES
+        // Отметки просмотра — по паре (сезон, эпизод).
+        val watched = watches.map { it.seasonNumber to it.episodeNumber }.toSet()
+        // «Текущий» — максимум по этой паре: отметка более раннего эпизода
+        // не должна отматывать прогресс назад.
+        val current = watches.maxWithOrNull(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+        val seasonsUi = if (!isSeries) {
+            emptyList()
+        } else {
+            seasons.map { season ->
+                val seasonEpisodes = episodes.filter { it.seasonId == season.id }.sortedBy { it.number }
+                SeriesSeasonUi(
+                    number = season.number,
+                    title = season.title,
+                    episodes = seasonEpisodes.map { episode ->
+                        SeriesEpisodeUi(
+                            number = episode.number,
+                            title = episode.title,
+                            originalTitle = episode.originalTitle,
+                            durationMin = episode.durationMin,
+                            watched = (season.number to episode.number) in watched,
+                            isCurrent = current != null &&
+                                current.seasonNumber == season.number &&
+                                current.episodeNumber == episode.number,
+                        )
+                    },
+                    watchedCount = seasonEpisodes.count { (season.number to it.number) in watched },
+                )
+            }
+        }
         MovieDetailUiState(
             movie = movie,
             notes = notes,
@@ -81,19 +164,56 @@ class MovieDetailViewModel @Inject constructor(
             allTags = allTags,
             // Даты просмотра: основная плюс дополнительные.
             dates = mediaDates(movie?.watchedAt, extraDates.map { it.date }),
+            seriesProgress = if (isSeries) {
+                SeriesProgressUi(
+                    seasonsCount = seasons.size,
+                    episodesCount = episodes.size,
+                    watchedCount = watched.size,
+                    currentSeason = current?.seasonNumber,
+                    currentEpisode = current?.episodeNumber,
+                )
+            } else {
+                null
+            },
+            seasons = seasonsUi,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MovieDetailUiState(null))
 
     /** Привязать тег по имени — он появится на карточке сразу. */
     fun addTag(name: String) {
         viewModelScope.launch {
-            tagRepository.attach(movieId, MediaType.MOVIES, name)
+            tagRepository.attach(movieId, mediaType, name)
         }
     }
 
     fun removeTag(name: String) {
         viewModelScope.launch {
-            tagRepository.detach(movieId, MediaType.MOVIES, name)
+            tagRepository.detach(movieId, mediaType, name)
+        }
+    }
+
+    /**
+     * Отметить просмотренным эпизод — и всё, что до него.
+     *
+     * Только у сериала: у фильма прогресса по эпизодам нет.
+     */
+    fun setProgress(seasonNumber: Int, episodeNumber: Int) {
+        if (kind != MediaKind.SERIES) return
+        viewModelScope.launch {
+            seriesRepository.setProgress(
+                movieId,
+                seasonNumber,
+                episodeNumber,
+                LocalDate.now().toDayMs(),
+            )
+        }
+    }
+
+    /** Сбросить прогресс сериала: все отметки просмотра уходят. */
+    fun clearProgress() {
+        if (kind != MediaKind.SERIES) return
+        viewModelScope.launch {
+            seriesRepository.clearProgress(movieId)
         }
     }
 
@@ -109,7 +229,7 @@ class MovieDetailViewModel @Inject constructor(
         viewModelScope.launch {
             database.withTransaction {
                 val movie = movieRepository.findById(movieId) ?: return@withTransaction
-                val extra = mediaDateRepository.getFor(movieId, MediaType.MOVIES)
+                val extra = mediaDateRepository.getFor(movieId, mediaType)
                 // distinct: повторное «отметить просмотр» тем же днём не должно
                 // добавлять вторую одинаковую дату.
                 val dates = mediaDates(movie.watchedAt, extra + date).distinct()
@@ -119,7 +239,7 @@ class MovieDetailViewModel @Inject constructor(
                         updatedAt = System.currentTimeMillis(),
                     ),
                 )
-                mediaDateRepository.replaceFor(movieId, MediaType.MOVIES, dates.drop(1))
+                mediaDateRepository.replaceFor(movieId, mediaType, dates.drop(1))
             }
         }
     }
@@ -129,12 +249,25 @@ class MovieDetailViewModel @Inject constructor(
             // Файлы фото удаляет репозиторий: он читает пути до удаления
             // строк и снимает их с диска. Здесь второй раз удалять нечего —
             // два места с одной логикой расходятся при правке.
-            movieRepository.deleteById(movieId)
+            //
+            // Одной транзакцией: строки сериала и его сезоны — одно целое, и
+            // падение между их удалениями оставило бы сирот.
+            database.withTransaction {
+                movieRepository.deleteById(movieId, mediaType)
+                // Сезоны, эпизоды и отметки просмотра сериала — тоже его.
+                if (kind == MediaKind.SERIES) seriesRepository.deleteForSeries(movieId)
+            }
             _deleted.value = true
         }
     }
 
     companion object {
         const val KEY_MOVIE_ID = "movieId"
+
+        /** id сериала — маршрут сериалов другой. */
+        const val KEY_SERIES_ID = "seriesId"
+
+        /** Вид записи: фильм или сериал. */
+        const val KEY_MEDIA_KIND = "kind"
     }
 }

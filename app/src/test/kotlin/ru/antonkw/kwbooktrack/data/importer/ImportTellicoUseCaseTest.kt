@@ -16,6 +16,7 @@ import ru.antonkw.kwbooktrack.data.NoOpPhotoStorage
 import ru.antonkw.kwbooktrack.data.TestDb
 import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.NoteRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
@@ -223,6 +224,7 @@ coverStorage = NoOpCoverStorage,
         tagRepository = TagRepository(db.tagDao()),
         photoRepository = photoRepository,
                 mediaDateRepository = MediaDateRepository(db.mediaDateDao()),
+                seriesRepository = SeriesRepository(db.seriesDao(), db),
         photoStorage = NoOpPhotoStorage,
         transcoder = CoverTranscoder(),
     )

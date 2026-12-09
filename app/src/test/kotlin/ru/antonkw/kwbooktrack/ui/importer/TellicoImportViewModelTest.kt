@@ -33,6 +33,7 @@ import ru.antonkw.kwbooktrack.data.importer.ImportTellicoUseCase
 import ru.antonkw.kwbooktrack.data.importer.ImportTellicoZipUseCase
 import ru.antonkw.kwbooktrack.data.importer.TellicoBookMapper
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.NoteRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
@@ -83,6 +84,7 @@ class TellicoImportViewModelTest {
             tagRepository = TagRepository(db.tagDao()),
             photoRepository = photoRepository,
                 mediaDateRepository = MediaDateRepository(db.mediaDateDao()),
+                seriesRepository = SeriesRepository(db.seriesDao(), db),
             photoStorage = NoOpPhotoStorage,
             transcoder = CoverTranscoder(),
         )

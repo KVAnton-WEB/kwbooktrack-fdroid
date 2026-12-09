@@ -9,6 +9,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 
 @Dao
@@ -36,14 +37,17 @@ interface MovieDao {
      * Ключ слияния при импорте — название и год: у фильма нет ISBN.
      *
      * `year IS :year` — а не `=`, чтобы фильм без года находился по году null.
+     *
+     * Вид строки — часть ключа: сериал и фильм с одинаковым названием —
+     * разные записи, и сливать их нельзя.
      */
     @Query(
         """
-        SELECT * FROM movies WHERE title = :title AND year IS :year
+        SELECT * FROM movies WHERE title = :title AND year IS :year AND kind = :kind
         ORDER BY updated_at DESC LIMIT 1
         """,
     )
-    suspend fun findByTitleAndYear(title: String, year: Int?): MovieEntity?
+    suspend fun findByTitleAndYear(title: String, year: Int?, kind: MediaKind): MovieEntity?
 
     @RawQuery(observedEntities = [MovieEntity::class])
     fun rawSearch(query: SupportSQLiteQuery): Flow<List<MovieEntity>>
@@ -65,6 +69,12 @@ interface MovieDao {
     fun observeCount(): Flow<Int>
 
     /**
+     * Счётчик по виду строки: фильмы и сериалы лежат в одной таблице.
+     */
+    @Query("SELECT COUNT(*) FROM movies WHERE kind = :kind")
+    fun observeCountByKind(kind: String): Flow<Int>
+
+    /**
      * Upsert по id архива, затем по названию и году — ключ фильма в Tellico.
      *
      * @param snapshotId id строки в архиве (свой zip-бэкап): по нему запись
@@ -75,14 +85,16 @@ interface MovieDao {
         // Точное совпадение по id архива: та же самая строка, её надо обновить.
         if (snapshotId > 0L) {
             val byId = findById(snapshotId)
-            if (byId != null && byId.title == movie.title) {
+            // Разного вида строки не сливаем: сериал не должен превратиться
+            // в фильм из-за одинакового id в архиве.
+            if (byId != null && byId.title == movie.title && byId.kind == movie.kind) {
                 update(movie.mergeWith(byId))
                 return byId.id
             }
         }
         // Слабый ключ — название и год: так совпадают и два разных фильма.
         // Заполненные поля существующей строки не трогаем.
-        val existing = findByTitleAndYear(movie.title, movie.year)
+        val existing = findByTitleAndYear(movie.title, movie.year, movie.kind)
         return if (existing != null) {
             update(movie.mergeIntoExisting(existing))
             existing.id
@@ -98,33 +110,36 @@ interface MovieDao {
     }
 
     /**
-     * Удалить фильм вместе с его заметками, фото и связями тегов.
+     * Удалить фильм или сериал вместе с его заметками, фото и связями тегов.
      *
      * Внешнего ключа на `movies` у заметок, фото и тегов нет: владельцем может
      * быть и книга, и фильм, а id у них считаются независимо и совпадают.
      * Поэтому каскада не будет — содержимое удаляем сами, одной транзакцией.
+     *
+     * @param mediaType тип носителя: фильмы и сериалы лежат в одной таблице,
+     *   но их содержимое разное.
      */
     @Transaction
-    suspend fun deleteWithContent(movieId: Long): Int {
-        deleteTagRefs(movieId)
-        deletePhotos(movieId)
-        deleteNotes(movieId)
-        deleteDates(movieId)
+    suspend fun deleteWithContent(movieId: Long, mediaType: String): Int {
+        deleteTagRefs(movieId, mediaType)
+        deletePhotos(movieId, mediaType)
+        deleteNotes(movieId, mediaType)
+        deleteDates(movieId, mediaType)
         return deleteById(movieId)
     }
 
-    @Query("DELETE FROM media_tags WHERE media_id = :movieId AND media_type = 'MOVIES'")
-    suspend fun deleteTagRefs(movieId: Long): Int
+    @Query("DELETE FROM media_tags WHERE media_id = :movieId AND media_type = :mediaType")
+    suspend fun deleteTagRefs(movieId: Long, mediaType: String): Int
 
-    @Query("DELETE FROM photos WHERE media_id = :movieId AND media_type = 'MOVIES'")
-    suspend fun deletePhotos(movieId: Long): Int
+    @Query("DELETE FROM photos WHERE media_id = :movieId AND media_type = :mediaType")
+    suspend fun deletePhotos(movieId: Long, mediaType: String): Int
 
-    @Query("DELETE FROM notes WHERE media_id = :movieId AND media_type = 'MOVIES'")
-    suspend fun deleteNotes(movieId: Long): Int
+    @Query("DELETE FROM notes WHERE media_id = :movieId AND media_type = :mediaType")
+    suspend fun deleteNotes(movieId: Long, mediaType: String): Int
 
     /** Дополнительные даты просмотра — внешнего ключа на владельца нет. */
-    @Query("DELETE FROM media_dates WHERE media_id = :movieId AND media_type = 'MOVIES'")
-    suspend fun deleteDates(movieId: Long): Int
+    @Query("DELETE FROM media_dates WHERE media_id = :movieId AND media_type = :mediaType")
+    suspend fun deleteDates(movieId: Long, mediaType: String): Int
 }
 
 /**

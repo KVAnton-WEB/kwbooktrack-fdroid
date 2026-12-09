@@ -87,6 +87,7 @@ class CalendarMultiDateTest {
             SessionRepository(db.readingSessionDao()),
             mediaDates,
             mediaTypeStore,
+            ru.antonkw.kwbooktrack.data.repository.SeriesRepository(db.seriesDao(), db),
         )
         TestViewModels.track(vm)
         vm.goToMonth(java.time.YearMonth.of(2024, 2))

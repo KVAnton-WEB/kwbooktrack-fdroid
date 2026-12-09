@@ -69,7 +69,7 @@ class CalendarViewModelTest {
 
     @Test
     fun emptySessionsYieldsEmptyDaysButCorrectShape() = runTest(dispatcher) {
-        val vm = CalendarViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore)
+        val vm = CalendarViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore, ru.antonkw.kwbooktrack.data.repository.SeriesRepository(db.seriesDao(), db))
         TestViewModels.track(vm)
         advanceUntilIdle()
         val state = vm.uiState.first { it.days.size >= 28 } // any month has >= 28 days
@@ -82,7 +82,7 @@ class CalendarViewModelTest {
 
     @Test
     fun sessionOnDayShowsBookInThatCell() = runTest(dispatcher) {
-        val vm = CalendarViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore)
+        val vm = CalendarViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore, ru.antonkw.kwbooktrack.data.repository.SeriesRepository(db.seriesDao(), db))
         TestViewModels.track(vm)
         val firstOfMonth = vm.month.value.atDay(1)
         val bookId = bookRepository.insert(
@@ -103,7 +103,7 @@ class CalendarViewModelTest {
     fun finishedBookWithoutSessionsShowsOnItsFinishedDate() = runTest(dispatcher) {
         // Прочитанная книга попадает в календарь по дате прочтения,
         // даже если по ней нет ни одной сессии чтения.
-        val vm = CalendarViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore)
+        val vm = CalendarViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore, ru.antonkw.kwbooktrack.data.repository.SeriesRepository(db.seriesDao(), db))
         TestViewModels.track(vm)
         val firstOfMonth = vm.month.value.atDay(1)
         bookRepository.insert(
@@ -126,7 +126,7 @@ class CalendarViewModelTest {
     @Test
     fun dayCellCarriesTheTotalPagesReadThatDay() = runTest(dispatcher) {
         // Режим «Страницы» показывает сумму прочитанных за день страниц.
-        val vm = CalendarViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore)
+        val vm = CalendarViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore, ru.antonkw.kwbooktrack.data.repository.SeriesRepository(db.seriesDao(), db))
         TestViewModels.track(vm)
         val firstOfMonth = vm.month.value.atDay(1)
         val bookId = bookRepository.insert(

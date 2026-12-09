@@ -20,6 +20,11 @@ import ru.antonkw.kwbooktrack.data.snapshot.NoteSnapshot
 import ru.antonkw.kwbooktrack.data.snapshot.PhotoJson
 import ru.antonkw.kwbooktrack.data.snapshot.PhotoSnapshot
 import ru.antonkw.kwbooktrack.data.snapshot.SessionJson
+import ru.antonkw.kwbooktrack.data.snapshot.SeriesExtras
+import ru.antonkw.kwbooktrack.data.snapshot.SeriesSnapshot
+import ru.antonkw.kwbooktrack.data.snapshot.EpisodeJson
+import ru.antonkw.kwbooktrack.data.snapshot.SeasonJson
+import ru.antonkw.kwbooktrack.data.snapshot.WatchJson
 import ru.antonkw.kwbooktrack.data.snapshot.SnapshotBuilder
 import ru.antonkw.kwbooktrack.data.text.formatDecimal
 import ru.antonkw.kwbooktrack.data.time.toDayDate
@@ -71,6 +76,10 @@ data class ExportCounts(
     val coversMissing: Int = 0,
     /** Сколько рецензий попало в архив. */
     val reviews: Int = 0,
+    /** Сколько сериалов попало в архив. Значение по умолчанию — для старых бэкапов. */
+    val series: Int = 0,
+    /** Сколько отметок «эпизод просмотрен» попало в архив. */
+    val episodeWatches: Int = 0,
 )
 
 /**
@@ -100,16 +109,23 @@ class ExportZipUseCase @Inject constructor(
         // Снимок целиком и в одной транзакции: книги, фильмы и всё, что к ним
         // относится, должны быть из одного состояния БД — иначе манифест
         // разойдётся с содержимым архива.
-        val (bookSnapshots, movieRows) = database.withTransaction {
-            snapshotBuilder.buildAll() to snapshotBuilder.buildMovies()
+        val (bookSnapshots, movieRows, seriesRows) = database.withTransaction {
+            Triple(
+                snapshotBuilder.buildAll(),
+                snapshotBuilder.buildMovies(),
+                snapshotBuilder.buildSeries(),
+            )
         }
         // Имена файлов фото — MD5 их содержимого: чтение каждого файла идёт
         // снаружи транзакции, иначе блокировка записи держалась бы всё время
         // хеширования библиотеки.
-        val (snapshots, movieSnapshots) = snapshotBuilder.namePhotos(bookSnapshots, movieRows)
+        val (snapshots, movieSnapshots, seriesSnapshots) =
+            snapshotBuilder.namePhotos(bookSnapshots, movieRows, seriesRows)
         // Подготовка — stat по каждой книге, фильму и каждому фото: это файловый I/O,
         // из `viewModelScope` он шёл бы на главном потоке.
-        val prepared = withContext(Dispatchers.IO) { prepare(snapshots, movieSnapshots) }
+        val prepared = withContext(Dispatchers.IO) {
+            prepare(snapshots, movieSnapshots, seriesSnapshots)
+        }
         val manifest = ExportManifest(
             appVersion = versionProvider.appVersion,
             exportedAt = System.currentTimeMillis(),
@@ -129,15 +145,23 @@ class ExportZipUseCase @Inject constructor(
                 writeCsv(zip, prepared.books.map { it.book }, prepared.covers.keys)
                 zip.closeEntry()
 
-                // movies.csv — те же правила, что у books.csv.
+                // movies.csv — те же правила, что у books.csv. Сериалы пишутся
+                // в тот же файл: строка отличается колонкой `kind`.
                 zip.putNextEntry(ZipEntry("movies.csv"))
-                writeMoviesCsv(zip, prepared.movies.map { it.movie }, prepared.covers.keys)
+                writeMoviesCsv(
+                    zip,
+                    prepared.movies.map { it.movie } + prepared.series.map { it.series },
+                    prepared.covers.keys,
+                )
                 zip.closeEntry()
 
                 // extra.json — заметки, сессии, теги, фото и чужие поля по id
-                // книги и по id фильма.
+                // книги, по id фильма и по id сериала.
                 zip.putNextEntry(ZipEntry("extra.json"))
-                val extra = JSON.encodeToString(ExtraArchive.serializer(), extraArchive(prepared.books, prepared.movies))
+                val extra = JSON.encodeToString(
+                    ExtraArchive.serializer(),
+                    extraArchive(prepared.books, prepared.movies, prepared.series),
+                )
                 zip.write(extra.toByteArray(StandardCharsets.UTF_8))
                 zip.closeEntry()
 
@@ -236,6 +260,9 @@ class ExportZipUseCase @Inject constructor(
                 csvField(movie.id.toString()),
                 csvField(movie.createdAt.toString()),
                 csvField(movie.updatedAt.toString()),
+                // Вид строки: фильм или сериал. Старые архивы этой колонки не
+                // содержат — при импорте они читаются как фильмы.
+                csvField(movie.kind.name),
             ).joinToString(";")
             zip.write(line.toByteArray(StandardCharsets.UTF_8))
             zip.write("\n".toByteArray(StandardCharsets.UTF_8))
@@ -245,9 +272,14 @@ class ExportZipUseCase @Inject constructor(
     /**
      * Снимки → то, что попадёт в архив: книги, фильмы, обложки, фото и счётчики.
      */
-    private fun prepare(snapshots: List<BookSnapshot>, movieSnapshots: List<MovieSnapshot>): Prepared {
+    private fun prepare(
+        snapshots: List<BookSnapshot>,
+        movieSnapshots: List<MovieSnapshot>,
+        seriesSnapshots: List<SeriesSnapshot> = emptyList(),
+    ): Prepared {
         val books = mutableListOf<BookSnapshot>()
         val movies = mutableListOf<MovieSnapshot>()
+        val series = mutableListOf<SeriesSnapshot>()
         val covers = linkedMapOf<String, File>()
         val photos = linkedMapOf<String, File>()
         var sessions = 0
@@ -257,6 +289,7 @@ class ExportZipUseCase @Inject constructor(
         var tags = 0
         var photoCount = 0
         var missingCovers = 0
+        var episodeWatches = 0
 
         for (snapshot in snapshots) {
             val withFiles = collectFiles(snapshot.book.coverPath, snapshot.photos, covers, photos)
@@ -286,6 +319,21 @@ class ExportZipUseCase @Inject constructor(
             photoCount += withFiles.size
         }
 
+        // Сериалы — как фильмы: обложка рядом с книжными, заметки и теги — общие.
+        for (snapshot in seriesSnapshots) {
+            val withFiles = collectFiles(snapshot.series.coverPath, snapshot.photos, covers, photos)
+            if (!snapshot.series.coverPath.isNullOrBlank() && !File(snapshot.series.coverPath).isFile) {
+                missingCovers++
+            }
+            series += snapshot.copy(photos = withFiles)
+            notes += snapshot.notes.count { it.kind == NoteKind.NOTE }
+            quotes += snapshot.notes.count { it.kind == NoteKind.QUOTE }
+            reviews += snapshot.notes.count { it.kind == NoteKind.REVIEW }
+            tags += snapshot.tags.size
+            photoCount += withFiles.size
+            episodeWatches += snapshot.watches.size
+        }
+
         val counts = ExportCounts(
             books = books.size,
             sessions = sessions,
@@ -297,8 +345,10 @@ class ExportZipUseCase @Inject constructor(
             covers = covers.size,
             coversMissing = missingCovers,
             reviews = reviews,
+            series = series.size,
+            episodeWatches = episodeWatches,
         )
-        return Prepared(books, movies, covers, photos, counts)
+        return Prepared(books, movies, series, covers, photos, counts)
     }
 
     /**
@@ -344,8 +394,12 @@ class ExportZipUseCase @Inject constructor(
         zip.closeEntry()
     }
 
-    /** `extra.json`: содержимое по id книги и по id фильма (строкой). */
-    private fun extraArchive(books: List<BookSnapshot>, movies: List<MovieSnapshot>): ExtraArchive =
+    /** `extra.json`: содержимое по id книги, по id фильма и по id сериала. */
+    private fun extraArchive(
+        books: List<BookSnapshot>,
+        movies: List<MovieSnapshot>,
+        series: List<SeriesSnapshot> = emptyList(),
+    ): ExtraArchive =
         ExtraArchive(
             books = books.associate { snapshot ->
                 snapshot.book.id.toString() to BookExtras(
@@ -377,6 +431,40 @@ class ExportZipUseCase @Inject constructor(
                     extraFields = snapshot.extraFields,
                 )
             },
+            series = series.associate { snapshot ->
+                snapshot.series.id.toString() to SeriesExtras(
+                    dates = snapshot.dates,
+                    notes = notesJson(snapshot.notes),
+                    tags = snapshot.tags,
+                    photos = photosJson(snapshot.photos),
+                    extraFields = snapshot.extraFields,
+                    seasons = snapshot.seasons.map { season ->
+                        SeasonJson(
+                            number = season.number,
+                            title = season.title,
+                            episodesCount = season.episodesCount,
+                            airDate = season.airDate,
+                            episodes = season.episodes.map { episode ->
+                                EpisodeJson(
+                                    number = episode.number,
+                                    title = episode.title,
+                                    originalTitle = episode.originalTitle,
+                                    durationMin = episode.durationMin,
+                                    airDate = episode.airDate,
+                                    description = episode.description,
+                                )
+                            },
+                        )
+                    },
+                    watches = snapshot.watches.map { watch ->
+                        WatchJson(
+                            seasonNumber = watch.seasonNumber,
+                            episodeNumber = watch.episodeNumber,
+                            watchedAt = watch.watchedAt,
+                        )
+                    },
+                )
+            },
         )
 
     /** Заметки снимка — в формате `extra.json`. */
@@ -398,10 +486,11 @@ class ExportZipUseCase @Inject constructor(
         )
     }
 
-    /** Подготовленный архив: книги, фильмы, обложки, фото и счётчики. */
+    /** Подготовленный архив: книги, фильмы, сериалы, обложки, фото и счётчики. */
     private data class Prepared(
         val books: List<BookSnapshot>,
         val movies: List<MovieSnapshot>,
+        val series: List<SeriesSnapshot>,
         /** Имя файла в архиве → файл обложки. */
         val covers: Map<String, File>,
         /** Путь в архиве (`photos/{md5}.{ext}`) → файл фото. */
@@ -451,7 +540,7 @@ class ExportZipUseCase @Inject constructor(
          *
          * `extra_fields` и заметки с тегами и фото — в `extra.json`.
          */
-        const val MOVIES_HEADER = "title;original_title;year;genre;nationality;director;cast;duration_min;rating;watched_at;cover_path;plot;comments;url;is_downloaded;source;id;created_at;updated_at"
+        const val MOVIES_HEADER = "title;original_title;year;genre;nationality;director;cast;duration_min;rating;watched_at;cover_path;plot;comments;url;is_downloaded;source;id;created_at;updated_at;kind"
     }
 }
 

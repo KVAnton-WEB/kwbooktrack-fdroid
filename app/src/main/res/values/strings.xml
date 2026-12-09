@@ -11,6 +11,7 @@
     <string name="about_author_title">Автор</string>
     <string name="about_support_title">Поддержать автора</string>
     <string name="about_crypto_title">Криптовалюта</string>
+    <string name="about_link_site">Сайт</string>
     <string name="about_link_github">GitHub</string>
     <string name="about_link_telegram">Telegram</string>
     <string name="about_link_boosty">Boosty</string>
@@ -21,12 +22,14 @@
     <string name="export_success_zip_format">Экспорт готов: %1$d книг, %2$d фильмов, %3$d фото</string>
     <string name="export_success_books_format">Экспорт готов: %1$d книг</string>
     <string name="export_success_movies_format">Экспорт готов: %1$d фильмов</string>
+    <string name="export_success_series_format">Экспорт готов: %1$d сериалов</string>
     <string name="export_failed_format">Не удалось экспортировать: %1$s</string>
     <string name="export_failed_unknown">Не удалось экспортировать: неизвестная ошибка</string>
     <string name="about_total_books">Всего книг: %1$d</string>
     <string name="about_finished_books">Прочитано: %1$d из %2$d (%3$d%%)</string>
     <string name="about_book_deleted_fallback">(книга удалена)</string>
     <string name="about_movie_deleted_fallback">(фильм удалён)</string>
+    <string name="about_series_deleted_fallback">(сериал удалён)</string>
 
     <!-- Book fields (v5) -->
     <string name="field_subtitle">Подзаголовок</string>
@@ -278,6 +281,8 @@
     <string name="stats_tab_years">Годы</string>
     <string name="stats_chart_pages_by_month">Страниц по месяцам — %1$s</string>
     <string name="stats_chart_pages_by_year">Страниц по годам</string>
+    <string name="stats_chart_avg_pages_by_month">Среднее страниц в день чтения — %1$s</string>
+    <string name="stats_chart_avg_pages_by_year">Среднее страниц в день чтения по годам</string>
     <string name="stats_chart_finished_by_month">Завершено книг по месяцам — %1$s</string>
     <string name="stats_chart_finished_by_year">Завершено книг по годам</string>
     <string name="stats_chart_purchased_by_month">Куплено книг по месяцам — %1$s</string>
@@ -350,6 +355,8 @@
     <string name="calendar_title">Календарь чтения</string>
     <string name="calendar_title_movies">Календарь просмотров</string>
     <string name="calendar_prompt_movies">Сколько фильмов вы посмотрели в этом месяце?</string>
+    <string name="calendar_title_series">Календарь сериалов</string>
+    <string name="calendar_prompt_series">Сколько эпизодов вы посмотрели в этом месяце?</string>
 
     <!-- Statistics -->
     <string name="stats_title">Статистика</string>
@@ -379,12 +386,18 @@
     <string name="error_generic">Что-то пошло не так</string>
     <string name="media_type_books">Книги</string>
     <string name="media_type_movies">Фильмы</string>
+    <string name="media_type_series">Сериалы</string>
     <string name="cd_add_movie">Добавить фильм</string>
+    <string name="cd_add_series">Добавить сериал</string>
     <string name="search_hint_movies">Название, режиссёр, актёр, тег…</string>
+    <string name="search_hint_series">Название, жанр, тег…</string>
     <string name="empty_no_matches_movies">Нет фильмов, подходящих под фильтр</string>
     <string name="empty_library_movies">В библиотеке пока нет фильмов</string>
+    <string name="empty_no_matches_series">Нет сериалов, подходящих под фильтр</string>
+    <string name="empty_library_series">В библиотеке пока нет сериалов</string>
     <string name="filter_watched">Просмотрено</string>
     <string name="filter_unwatched">Не просмотрено</string>
+    <string name="filter_watching">Смотрю</string>
     <!-- Длительность фильма человекочитаемо: часы и минуты. -->
     <string name="duration_minutes">%1$dмин</string>
     <string name="duration_hours">%1$dч</string>
@@ -420,6 +433,38 @@
     <string name="movie_delete_message">Фильм и его заметки, теги и фото будут удалены.</string>
     <string name="movie_edit_title">Редактирование фильма</string>
     <string name="movie_add_title">Новый фильм</string>
+    <string name="series_edit_title">Редактирование сериала</string>
+    <string name="series_add_title">Новый сериал</string>
+    <string name="series_seasons_title">Сезоны и эпизоды</string>
+    <plurals name="series_seasons_count">
+        <item quantity="one">%d сезон</item>
+        <item quantity="few">%d сезона</item>
+        <item quantity="many">%d сезонов</item>
+        <item quantity="other">%d сезонов</item>
+    </plurals>
+    <plurals name="series_episodes_count">
+        <item quantity="one">%d эпизод</item>
+        <item quantity="few">%d эпизода</item>
+        <item quantity="many">%d эпизодов</item>
+        <item quantity="other">%d эпизодов</item>
+    </plurals>
+    <string name="series_progress_current">S%1$dE%2$d</string>
+    <string name="series_season_fallback">Сезон %1$d</string>
+    <string name="series_episode_stopped_here">здесь остановился</string>
+    <string name="series_episode_watched">Просмотрено</string>
+    <string name="series_action_reset_progress">Сбросить прогресс</string>
+    <string name="series_detail_title">Сериал</string>
+    <string name="series_list_progress">S%1$dE%2$d · %3$d/%4$d</string>
+    <string name="series_field_season_number">Номер сезона</string>
+    <string name="series_field_season_title">Название сезона</string>
+    <string name="series_field_episode_number">Номер эпизода</string>
+    <string name="series_field_episode_title">Название эпизода</string>
+    <string name="series_field_episode_original_title">Оригинальное название</string>
+    <string name="series_field_episode_duration">Длительность, мин</string>
+    <string name="series_field_episode_air_date">Дата выхода</string>
+    <string name="action_add_season">Добавить сезон</string>
+    <string name="action_add_episode">Добавить эпизод</string>
+    <string name="series_error_invalid_season">У сезона и эпизода должен быть номер</string>
     <string name="label_tags">Теги</string>
     <string name="label_add_tag">Добавить тег</string>
     <string name="action_remove_tag">Убрать тег %1$s</string>
@@ -432,13 +477,19 @@
     <string name="label_rating">Рейтинг</string>
     <!-- Счётчик просмотров: пересмотренный фильм считается дважды. -->
     <string name="stats_movies_watched">Просмотров: %1$d</string>
+    <string name="stats_episodes_watched">Эпизодов: %1$d</string>
     <string name="stats_minutes_watched">Время: %1$s</string>
     <string name="stats_chart_movies_by_month">Просмотрено фильмов по месяцам: %1$s</string>
     <string name="stats_chart_movies_by_year">Просмотрено фильмов по годам</string>
+    <string name="stats_chart_episodes_by_month">Просмотрено эпизодов по месяцам: %1$s</string>
+    <string name="stats_chart_episodes_by_year">Просмотрено эпизодов по годам</string>
     <string name="stats_chart_minutes_by_month">Время по месяцам: %1$s</string>
     <string name="stats_chart_minutes_by_year">Время по годам</string>
     <string name="calendar_mode_covers">Обложки</string>
     <string name="calendar_mode_minutes">Время</string>
+    <string name="calendar_mode_episodes">Эпизоды</string>
     <string name="about_total_movies">Всего фильмов: %1$d</string>
+    <string name="about_total_series">Всего сериалов: %1$d</string>
+    <string name="about_watched_episodes">Просмотрено эпизодов: %1$d</string>
     <string name="export_collection_label">Коллекция для экспорта в Tellico</string>
 </resources>

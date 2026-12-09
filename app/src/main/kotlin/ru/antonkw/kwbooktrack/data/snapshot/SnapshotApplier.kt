@@ -5,7 +5,11 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
+import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.db.entity.PhotoEntity
@@ -16,6 +20,8 @@ import ru.antonkw.kwbooktrack.data.repository.NoteRepository
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
 import ru.antonkw.kwbooktrack.data.repository.SessionRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
+import ru.antonkw.kwbooktrack.data.repository.SeasonWithEpisodes
 import ru.antonkw.kwbooktrack.data.repository.TagRepository
 import ru.antonkw.kwbooktrack.data.storage.CoverStorage
 import ru.antonkw.kwbooktrack.data.storage.CoverTranscoder
@@ -40,6 +46,8 @@ data class ApplyStats(
     val tags: Int = 0,
     val photos: Int = 0,
     val covers: Int = 0,
+    /** Сколько сериалов влито. */
+    val series: Int = 0,
 )
 
 /**
@@ -58,6 +66,7 @@ class SnapshotApplier @Inject constructor(
     private val tagRepository: TagRepository,
     private val photoRepository: PhotoRepository,
     private val mediaDateRepository: MediaDateRepository,
+    private val seriesRepository: SeriesRepository,
     private val photoStorage: PhotoStorage,
     private val coverStorage: CoverStorage,
     private val transcoder: CoverTranscoder,
@@ -82,6 +91,102 @@ class SnapshotApplier @Inject constructor(
      */
     suspend fun apply(snapshot: MovieSnapshot, assets: ImportAssets): ApplyStats =
         database.withTransaction { applyMovie(snapshot, assets) }
+
+    /**
+     * Сериал применяется теми же правилами, что и фильм, плюс сезоны,
+     * эпизоды и отметки просмотра.
+     */
+    suspend fun apply(snapshot: SeriesSnapshot, assets: ImportAssets): ApplyStats =
+        database.withTransaction { applySeries(snapshot, assets) }
+
+    private suspend fun applySeries(snapshot: SeriesSnapshot, assets: ImportAssets): ApplyStats {
+        val now = System.currentTimeMillis()
+        // Дубликаты номеров проверяем до любых записей: импорт падает на такой
+        // строке целиком, а сохранять противоречивые данные нельзя.
+        if (snapshot.seasons.isNotEmpty()) checkNoDuplicateNumbers(snapshot)
+        val row = snapshot.series.copy(
+            id = 0L,
+            coverPath = null,
+            // Вид строки задаёт импорт: сериал не должен прийти фильмом.
+            kind = MediaKind.SERIES,
+            extraFields = snapshot.series.extraFields + snapshot.extraFields,
+        )
+        val seriesId = movieRepository.upsertFromImport(row, snapshot.series.id)
+        // id = -1 значит «строка не записалась» — идти дальше нельзя.
+        if (seriesId <= 0L) throw IllegalStateException("сериал не записался: id=$seriesId")
+        val merged = movieRepository.findById(seriesId)
+        val primary = applyDates(merged?.watchedAt, snapshot.dates, seriesId, MediaType.SERIALS)
+        if (primary != merged?.watchedAt) {
+            merged?.let { movieRepository.updateFromImport(it.copy(watchedAt = primary)) }
+        }
+
+        val covers = applySeriesCover(snapshot, seriesId, assets)
+        val notes = applyNotes(snapshot.notes, seriesId, MediaType.SERIALS, now)
+        val tags = applyTags(snapshot.tags, seriesId, MediaType.SERIALS)
+        val photos = applyPhotos(snapshot.photos, seriesId, MediaType.SERIALS, notes.ids, assets, now)
+
+        // Сезоны и эпизоды — только если архив их принёс: пустой набор (старый
+        // бэкап без секции `series`) не должен стирать то, что уже есть.
+        if (snapshot.seasons.isNotEmpty()) {
+            seriesRepository.replaceSeasons(
+                seriesId,
+                snapshot.seasons.map { season ->
+                    SeasonWithEpisodes(
+                        season = SeriesSeasonEntity(
+                            seriesId = seriesId,
+                            number = season.number,
+                            title = season.title,
+                            episodesCount = season.episodesCount,
+                            airDate = season.airDate,
+                        ),
+                        episodes = season.episodes.map { episode ->
+                            SeriesEpisodeEntity(
+                                seriesId = seriesId,
+                                seasonId = 0L,
+                                number = episode.number,
+                                title = episode.title,
+                                originalTitle = episode.originalTitle,
+                                durationMin = episode.durationMin,
+                                airDate = episode.airDate,
+                                description = episode.description,
+                            )
+                        },
+                    )
+                },
+            )
+        }
+        // Реальные пары (сезон, эпизод) — из базы: отметка просмотра опознаётся
+        // только номерами, и отметка без строки эпизода делает «просмотрено»
+        // больше, чем эпизодов всего.
+        val pairs = seriesRepository.episodePairs(seriesId)
+        if (snapshot.seasons.isNotEmpty()) {
+            // Сезоны перезаписаны — отметки исчезнувших пар надо убрать, иначе
+            // у сериала останется прогресс по несуществующим эпизодам.
+            seriesRepository.pruneWatchesExcept(seriesId, pairs)
+        }
+        // Отметки просмотра — без дублей: уже отмеченная пара сохраняет
+        // прежнее время просмотра. Пара без эпизода не вставляется.
+        seriesRepository.insertWatches(
+            snapshot.watches
+                .filter { (it.seasonNumber to it.episodeNumber) in pairs }
+                .map { watch ->
+                    EpisodeWatchEntity(
+                        seriesId = seriesId,
+                        seasonNumber = watch.seasonNumber,
+                        episodeNumber = watch.episodeNumber,
+                        watchedAt = watch.watchedAt,
+                    )
+                },
+        )
+
+        return ApplyStats(
+            series = 1,
+            notes = notes.added,
+            tags = tags,
+            photos = photos,
+            covers = covers,
+        )
+    }
 
     private suspend fun applyBook(snapshot: BookSnapshot, assets: ImportAssets): ApplyStats {
         val now = System.currentTimeMillis()
@@ -194,6 +299,14 @@ class SnapshotApplier @Inject constructor(
     private suspend fun applyMovieCover(snapshot: MovieSnapshot, movieId: Long, assets: ImportAssets): Int {
         val dest = copyCover(snapshot.movie.coverPath, assets) ?: return 0
         val existing = movieRepository.findById(movieId) ?: return 0
+        if (movieRepository.updateFromImport(existing.copy(coverPath = dest.absolutePath)) <= 0) return 0
+        dropPreviousCover(existing.coverPath, dest.absolutePath)
+        return 1
+    }
+
+    private suspend fun applySeriesCover(snapshot: SeriesSnapshot, seriesId: Long, assets: ImportAssets): Int {
+        val dest = copyCover(snapshot.series.coverPath, assets) ?: return 0
+        val existing = movieRepository.findById(seriesId) ?: return 0
         if (movieRepository.updateFromImport(existing.copy(coverPath = dest.absolutePath)) <= 0) return 0
         dropPreviousCover(existing.coverPath, dest.absolutePath)
         return 1
@@ -378,6 +491,31 @@ class SnapshotApplier @Inject constructor(
             added++
         }
         return added
+    }
+
+    /**
+     * Дубликаты номеров в снимке сериала — ошибка записи, а не «поправим».
+     *
+     * Отметка просмотра опознаётся только парой `(сезон, эпизод)`: два
+     * сезона с одним номером сделали бы прогресс неоднозначным, и «текущий
+     * эпизод» указывал бы не туда. Импорт падает на такой записи, и
+     * импортёр показывает её как пропущенную с ошибкой.
+     */
+    private fun checkNoDuplicateNumbers(snapshot: SeriesSnapshot) {
+        val seasonNumbers = snapshot.seasons.map { it.number }
+        val duplicateSeason = seasonNumbers.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        if (duplicateSeason.isNotEmpty()) {
+            throw IllegalArgumentException("в архиве два сезона с номером ${duplicateSeason.first()}")
+        }
+        for (season in snapshot.seasons) {
+            val episodeNumbers = season.episodes.map { it.number }
+            val duplicateEpisode = episodeNumbers.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+            if (duplicateEpisode.isNotEmpty()) {
+                throw IllegalArgumentException(
+                    "в сезоне ${season.number} два эпизода с номером ${duplicateEpisode.first()}",
+                )
+            }
+        }
     }
 
     /** Id заметок снимка в БД (по порядку) и сколько из них вставлено. */

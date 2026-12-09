@@ -9,9 +9,11 @@ import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.snapshot.BookSnapshot
 import ru.antonkw.kwbooktrack.data.snapshot.MovieSnapshot
+import ru.antonkw.kwbooktrack.data.snapshot.SeriesSnapshot
 import ru.antonkw.kwbooktrack.data.snapshot.SnapshotBuilder
 import ru.antonkw.kwbooktrack.data.tellico.TcEntry
 import ru.antonkw.kwbooktrack.data.tellico.TcMovieEntry
+import ru.antonkw.kwbooktrack.data.tellico.TcSeriesEntry
 import ru.antonkw.kwbooktrack.data.tellico.TellicoXmlWriter
 import java.io.BufferedOutputStream
 import java.io.File
@@ -56,16 +58,24 @@ class ExportTellicoTcUseCase @Inject constructor(
         // хеширует файлы обложек, а это блокирующий I/O. Внутри транзакции
         // он держал бы её на всё время чтения файлов — и все записи в БД
         // в приложении вставали бы на это время.
-        val prepared = if (mediaType == MediaType.MOVIES) {
-            val snapshots = database.withTransaction { snapshotBuilder.buildMovies() }
-            // Имена файлов фото — вне транзакции: чтение и хеширование файлов
-            // не должно держать блокировку записи БД.
-            val (_, named) = snapshotBuilder.namePhotos(emptyList(), snapshots)
-            withContext(Dispatchers.IO) { prepareMovies(named) }
-        } else {
-            val snapshots = database.withTransaction { snapshotBuilder.buildAll() }
-            val (named, _) = snapshotBuilder.namePhotos(snapshots, emptyList())
-            withContext(Dispatchers.IO) { prepareBooks(named) }
+        val prepared = when (mediaType) {
+            MediaType.MOVIES -> {
+                val snapshots = database.withTransaction { snapshotBuilder.buildMovies() }
+                // Имена файлов фото — вне транзакции: чтение и хеширование файлов
+                // не должно держать блокировку записи БД.
+                val (_, named) = snapshotBuilder.namePhotos(emptyList(), snapshots)
+                withContext(Dispatchers.IO) { prepareMovies(named) }
+            }
+            MediaType.SERIALS -> {
+                val snapshots = database.withTransaction { snapshotBuilder.buildSeries() }
+                val (_, _, named) = snapshotBuilder.namePhotos(emptyList(), emptyList(), snapshots)
+                withContext(Dispatchers.IO) { prepareSeries(named) }
+            }
+            else -> {
+                val snapshots = database.withTransaction { snapshotBuilder.buildAll() }
+                val (named, _) = snapshotBuilder.namePhotos(snapshots, emptyList())
+                withContext(Dispatchers.IO) { prepareBooks(named) }
+            }
         }
         return withContext(Dispatchers.IO) { writeArchive(prepared, output) }
     }
@@ -218,6 +228,64 @@ class ExportTellicoTcUseCase @Inject constructor(
                 covers = covers.size,
                 coversMissing = missingCovers,
                 reviews = reviews,
+            ),
+        )
+    }
+
+    /** Снимки сериалов → коллекция видео с полями сезонов и эпизодов. */
+    private fun prepareSeries(snapshots: List<SeriesSnapshot>): Prepared {
+        val entries = mutableListOf<TcSeriesEntry>()
+        val covers = linkedMapOf<String, File>()
+        val photos = linkedMapOf<String, File>()
+        var notes = 0
+        var quotes = 0
+        var reviews = 0
+        var tags = 0
+        var photoCount = 0
+        var missingCovers = 0
+        var episodeWatches = 0
+
+        for (snapshot in snapshots) {
+            val coverFile = snapshot.series.coverPath?.let { File(it) }?.takeIf { it.isFile }
+            val coverName = coverFile?.let { archiveName(it) }
+            if (coverFile != null && coverName != null) covers.putIfAbsent(coverName, coverFile)
+            if (!snapshot.series.coverPath.isNullOrBlank() && coverFile == null) missingCovers++
+
+            val photoFiles = snapshot.photos.mapNotNull { photo ->
+                val file = File(photo.localPath)
+                if (file.isFile) photo to file else null
+            }
+            photoFiles.forEach { (photo, file) -> photos.putIfAbsent(photo.archivePath, file) }
+
+            entries += TcSeriesEntry(
+                snapshot = snapshot.copy(photos = photoFiles.map { (photo, _) -> photo }),
+                coverArchiveName = coverName,
+            )
+            notes += snapshot.notes.count { it.kind == NoteKind.NOTE }
+            quotes += snapshot.notes.count { it.kind == NoteKind.QUOTE }
+            reviews += snapshot.notes.count { it.kind == NoteKind.REVIEW }
+            tags += snapshot.tags.size
+            photoCount += photoFiles.size
+            episodeWatches += snapshot.watches.size
+        }
+
+        return Prepared(
+            xml = TellicoXmlWriter.writeSeries(entries),
+            covers = covers,
+            photos = photos,
+            counts = ExportCounts(
+                books = 0,
+                sessions = 0,
+                notes = notes,
+                quotes = quotes,
+                photos = photoCount,
+                tags = tags,
+                movies = 0,
+                covers = covers.size,
+                coversMissing = missingCovers,
+                reviews = reviews,
+                series = entries.size,
+                episodeWatches = episodeWatches,
             ),
         )
     }

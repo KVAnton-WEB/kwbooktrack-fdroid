@@ -23,6 +23,7 @@ import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.exporter.AppVersionProvider
 import ru.antonkw.kwbooktrack.data.exporter.ExportZipUseCase
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.NoteRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
@@ -86,6 +87,7 @@ class ImportKwBooktrackZipUseCaseTest {
                 photoDao = sourceDb.photoDao(),
                 tagDao = sourceDb.tagDao(),
                 mediaDateDao = sourceDb.mediaDateDao(),
+                seriesDao = sourceDb.seriesDao(),
             ),
             versionProvider = versionProvider,
             database = sourceDb,
@@ -116,6 +118,7 @@ class ImportKwBooktrackZipUseCaseTest {
                 tagRepository = targetTagRepo,
                 photoRepository = targetPhotoRepo,
                 mediaDateRepository = MediaDateRepository(targetDb.mediaDateDao()),
+                seriesRepository = SeriesRepository(targetDb.seriesDao(), targetDb),
                 photoStorage = NoOpPhotoStorage,
                 transcoder = CoverTranscoder(),
             ),
@@ -413,6 +416,7 @@ class ImportKwBooktrackZipUseCaseTest {
                     tagRepository = TagRepository(targetDb.tagDao()),
                     photoRepository = photoRepository,
                 mediaDateRepository = MediaDateRepository(targetDb.mediaDateDao()),
+                seriesRepository = SeriesRepository(targetDb.seriesDao(), targetDb),
                     photoStorage = NoOpPhotoStorage,
                     transcoder = CoverTranscoder(),
                 ),

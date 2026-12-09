@@ -3,6 +3,7 @@ package ru.antonkw.kwbooktrack.data.db.converter
 import androidx.room.TypeConverter
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaSource
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
@@ -21,6 +22,14 @@ class Converters {
 
     @TypeConverter
     fun toMediaSource(value: String): MediaSource = runCatching { MediaSource.valueOf(value) }.getOrDefault(MediaSource.MANUAL)
+
+    @TypeConverter
+    fun fromMediaKind(value: MediaKind): String = value.name
+
+    /** Неизвестное значение — фильм: сериалы в базе появились позже фильмов. */
+    @TypeConverter
+    fun toMediaKind(value: String): MediaKind =
+        runCatching { MediaKind.valueOf(value) }.getOrDefault(MediaKind.MOVIE)
 
     @TypeConverter
     fun fromNoteKind(value: NoteKind): String = value.name

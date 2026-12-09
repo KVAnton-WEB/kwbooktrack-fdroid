@@ -67,6 +67,7 @@ class ExportZipUseCaseTest {
                 photoDao = db.photoDao(),
                 tagDao = db.tagDao(),
                 mediaDateDao = db.mediaDateDao(),
+                seriesDao = db.seriesDao(),
             ),
             versionProvider = versionProvider,
             database = db,
@@ -218,6 +219,7 @@ class ExportZipUseCaseTest {
                     photoDao = db.photoDao(),
                     tagDao = db.tagDao(),
                 mediaDateDao = db.mediaDateDao(),
+                seriesDao = db.seriesDao(),
                 ),
                 versionProvider = object : AppVersionProvider {
                     override val appVersion: String
@@ -335,6 +337,6 @@ class ExportZipUseCaseTest {
          */
         const val MOVIES_HEADER =
             "title;original_title;year;genre;nationality;director;cast;duration_min;rating;watched_at;" +
-                "cover_path;plot;comments;url;is_downloaded;source;id;created_at;updated_at"
+                "cover_path;plot;comments;url;is_downloaded;source;id;created_at;updated_at;kind"
     }
 }

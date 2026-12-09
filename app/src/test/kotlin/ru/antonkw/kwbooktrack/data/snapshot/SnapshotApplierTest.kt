@@ -21,10 +21,13 @@ import ru.antonkw.kwbooktrack.data.tagsOf
 import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
 import ru.antonkw.kwbooktrack.data.db.entity.BookEntity
 import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
+import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.db.entity.PhotoEntity
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.NoteRepository
 import ru.antonkw.kwbooktrack.data.repository.PhotoRepository
@@ -72,6 +75,7 @@ class SnapshotApplierTest {
             tagRepository = tagRepository,
             photoRepository = photoRepository,
                 mediaDateRepository = MediaDateRepository(db.mediaDateDao()),
+                seriesRepository = SeriesRepository(db.seriesDao(), db),
             photoStorage = NoOpPhotoStorage,
             transcoder = CoverTranscoder(),
         )
@@ -341,6 +345,7 @@ class SnapshotApplierTest {
             tagRepository = tagRepository,
             photoRepository = photoRepository,
                 mediaDateRepository = MediaDateRepository(db.mediaDateDao()),
+                seriesRepository = SeriesRepository(db.seriesDao(), db),
             photoStorage = NoOpPhotoStorage,
             transcoder = CoverTranscoder(),
         )
@@ -433,7 +438,84 @@ class SnapshotApplierTest {
         tags = tags,
     )
 
+    @Test
+    fun applySeriesInsertsSeasonsEpisodesAndWatches() = runTest {
+        applier.apply(seriesSnapshot(), assets)
+
+        val series = db.movieDao().observeAll().first().single()
+        assertThat(series.kind).isEqualTo(MediaKind.SERIES)
+        assertThat(db.seriesDao().getSeasons()).hasSize(1)
+        assertThat(db.seriesDao().getEpisodes()).hasSize(2)
+        assertThat(db.seriesDao().getWatches().map { it.seasonNumber to it.episodeNumber })
+            .containsExactly(1 to 1)
+    }
+
+    @Test
+    fun applySeriesPrunesWatchesOfRemovedEpisodes() = runTest {
+        // Второй импорт приносит сезон уже без второго эпизода: отметка
+        // просмотра исчезнувшего эпизода обязана уйти, иначе «просмотрено»
+        // окажется больше, чем эпизодов.
+        applier.apply(seriesSnapshot(), assets)
+        val seriesId = db.movieDao().observeAll().first().single().id
+        db.seriesDao().insertWatchesIgnoring(
+            listOf(EpisodeWatchEntity(seriesId, 1, 2, 2000L)),
+        )
+
+        applier.apply(seriesSnapshot(episodes = 1), assets)
+
+        assertThat(db.seriesDao().getWatches().map { it.seasonNumber to it.episodeNumber })
+            .containsExactly(1 to 1)
+    }
+
+    @Test
+    fun applySeriesSkipsWatchOfMissingEpisode() = runTest {
+        // Отметка без эпизода в базе — «просмотрено» больше, чем эпизодов.
+        applier.apply(seriesSnapshot(watches = listOf(1 to 1, 1 to 9)), assets)
+
+        val series = db.movieDao().observeAll().first().single()
+        assertThat(db.seriesDao().getWatches().map { it.seasonNumber to it.episodeNumber })
+            .containsExactly(1 to 1)
+        assertThat(db.seriesDao().getWatches().single().seriesId).isEqualTo(series.id)
+    }
+
+    @Test
+    fun applySeriesRejectsDuplicateSeasonNumbers() = runTest {
+        val snap = seriesSnapshot().let {
+            it.copy(seasons = it.seasons + it.seasons.first())
+        }
+
+        val error = runCatching { applier.apply(snap, assets) }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(db.movieDao().observeAll().first()).isEmpty()
+    }
+
     private suspend fun bookId(): Long = db.bookDao().observeAll().first().single().id
+
+    /** Снимок сериала: один сезон с эпизодами и отметками просмотра. */
+    private fun seriesSnapshot(
+        episodes: Int = 2,
+        watches: List<Pair<Int, Int>> = listOf(1 to 1),
+    ) = SeriesSnapshot(
+        series = MovieEntity(
+            title = "Тьма",
+            year = 2020,
+            kind = MediaKind.SERIES,
+            createdAt = 1_000L,
+            updatedAt = 1_000L,
+        ),
+        seasons = listOf(
+            SeasonSnapshot(
+                number = 1,
+                title = "Первый сезон",
+                episodesCount = episodes,
+                episodes = (1..episodes).map { EpisodeSnapshot(number = it, title = "Эпизод $it") },
+            ),
+        ),
+        watches = watches.map { (season, episode) ->
+            WatchSnapshot(seasonNumber = season, episodeNumber = episode, watchedAt = 1_000L)
+        },
+    )
 
     private fun archivePhoto(md5: String, extension: String) {
         File(staging, "photos/$md5.$extension").apply {

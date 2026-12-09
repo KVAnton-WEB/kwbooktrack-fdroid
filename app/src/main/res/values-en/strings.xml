@@ -11,6 +11,7 @@
     <string name="about_author_title">Author</string>
     <string name="about_support_title">Support the author</string>
     <string name="about_crypto_title">Cryptocurrency</string>
+    <string name="about_link_site">Website</string>
     <string name="about_link_github">GitHub</string>
     <string name="about_link_telegram">Telegram</string>
     <string name="about_link_boosty">Boosty</string>
@@ -21,12 +22,14 @@
     <string name="export_success_zip_format">Export ready: %1$d books, %2$d movies, %3$d photos</string>
     <string name="export_success_books_format">Export ready: %1$d books</string>
     <string name="export_success_movies_format">Export ready: %1$d movies</string>
+    <string name="export_success_series_format">Export ready: %1$d series</string>
     <string name="export_failed_format">Export failed: %1$s</string>
     <string name="export_failed_unknown">Export failed: unknown error</string>
     <string name="about_total_books">Total books: %1$d</string>
     <string name="about_finished_books">Finished: %1$d of %2$d (%3$d%%)</string>
     <string name="about_book_deleted_fallback">(book deleted)</string>
     <string name="about_movie_deleted_fallback">(movie deleted)</string>
+    <string name="about_series_deleted_fallback">(series deleted)</string>
 
     <!-- Book fields (v5) -->
     <string name="field_subtitle">Subtitle</string>
@@ -278,6 +281,8 @@
     <string name="stats_tab_years">Years</string>
     <string name="stats_chart_pages_by_month">Pages per month — %1$s</string>
     <string name="stats_chart_pages_by_year">Pages per year</string>
+    <string name="stats_chart_avg_pages_by_month">Average pages per reading day — %1$s</string>
+    <string name="stats_chart_avg_pages_by_year">Average pages per reading day by year</string>
     <string name="stats_chart_finished_by_month">Books finished per month — %1$s</string>
     <string name="stats_chart_finished_by_year">Books finished per year</string>
     <string name="stats_chart_purchased_by_month">Books purchased per month — %1$s</string>
@@ -347,6 +352,8 @@
     <string name="calendar_title">Reading calendar</string>
     <string name="calendar_title_movies">Watching calendar</string>
     <string name="calendar_prompt_movies">How many movies did you watch this month?</string>
+    <string name="calendar_title_series">Series calendar</string>
+    <string name="calendar_prompt_series">How many episodes did you watch this month?</string>
 
     <!-- Statistics -->
     <string name="stats_title">Statistics</string>
@@ -376,12 +383,18 @@
     <string name="error_generic">Something went wrong</string>
     <string name="media_type_books">Books</string>
     <string name="media_type_movies">Movies</string>
+    <string name="media_type_series">Series</string>>
     <string name="cd_add_movie">Add movie</string>
+    <string name="cd_add_series">Add series</string>
     <string name="search_hint_movies">Title, director, actor, tag…</string>
+    <string name="search_hint_series">Title, genre, tag…</string>
     <string name="empty_no_matches_movies">No movies match the filter</string>
     <string name="empty_library_movies">No movies in the library yet</string>
+    <string name="empty_no_matches_series">No series match the filter</string>
+    <string name="empty_library_series">No series in the library yet</string>
     <string name="filter_watched">Watched</string>
     <string name="filter_unwatched">Not watched</string>
+    <string name="filter_watching">Watching</string>
     <!-- Movie duration, human readable: hours and minutes. -->
     <string name="duration_minutes">%1$dmin</string>
     <string name="duration_hours">%1$dh</string>
@@ -417,6 +430,34 @@
     <string name="movie_delete_message">The movie and its notes, tags and photos will be deleted.</string>
     <string name="movie_edit_title">Edit movie</string>
     <string name="movie_add_title">New movie</string>
+    <string name="series_edit_title">Edit series</string>
+    <string name="series_add_title">New series</string>
+    <string name="series_seasons_title">Seasons and episodes</string>
+    <plurals name="series_seasons_count">
+        <item quantity="one">%d season</item>
+        <item quantity="other">%d seasons</item>
+    </plurals>
+    <plurals name="series_episodes_count">
+        <item quantity="one">%d episode</item>
+        <item quantity="other">%d episodes</item>
+    </plurals>
+    <string name="series_progress_current">S%1$dE%2$d</string>
+    <string name="series_season_fallback">Season %1$d</string>
+    <string name="series_episode_stopped_here">stopped here</string>
+    <string name="series_episode_watched">Watched</string>
+    <string name="series_action_reset_progress">Reset progress</string>
+    <string name="series_detail_title">Series</string>
+    <string name="series_list_progress">S%1$dE%2$d · %3$d/%4$d</string>
+    <string name="series_field_season_number">Season number</string>
+    <string name="series_field_season_title">Season title</string>
+    <string name="series_field_episode_number">Episode number</string>
+    <string name="series_field_episode_title">Episode title</string>
+    <string name="series_field_episode_original_title">Original title</string>
+    <string name="series_field_episode_duration">Duration, min</string>
+    <string name="series_field_episode_air_date">Air date</string>
+    <string name="action_add_season">Add season</string>
+    <string name="action_add_episode">Add episode</string>
+    <string name="series_error_invalid_season">Season and episode need a number</string>
     <string name="label_tags">Tags</string>
     <string name="label_add_tag">Add a tag</string>
     <string name="action_remove_tag">Remove tag %1$s</string>
@@ -429,13 +470,19 @@
     <string name="label_rating">Rating</string>
     <!-- Viewings counter: a rewatched movie counts twice. -->
     <string name="stats_movies_watched">Viewings: %1$d</string>
+    <string name="stats_episodes_watched">Episodes: %1$d</string>
     <string name="stats_minutes_watched">Time: %1$s</string>
     <string name="stats_chart_movies_by_month">Movies watched by month: %1$s</string>
     <string name="stats_chart_movies_by_year">Movies watched by year</string>
+    <string name="stats_chart_episodes_by_month">Episodes watched by month: %1$s</string>
+    <string name="stats_chart_episodes_by_year">Episodes watched by year</string>
     <string name="stats_chart_minutes_by_month">Time by month: %1$s</string>
     <string name="stats_chart_minutes_by_year">Time by year</string>
     <string name="calendar_mode_covers">Covers</string>
     <string name="calendar_mode_minutes">Time</string>
+    <string name="calendar_mode_episodes">Episodes</string>
     <string name="about_total_movies">Total movies: %1$d</string>
+    <string name="about_total_series">Total series: %1$d</string>
+    <string name="about_watched_episodes">Episodes watched: %1$d</string>
     <string name="export_collection_label">Collection for Tellico export</string>
 </resources>

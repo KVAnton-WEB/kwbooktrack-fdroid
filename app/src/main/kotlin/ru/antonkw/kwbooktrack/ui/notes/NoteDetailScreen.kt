@@ -65,6 +65,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
@@ -101,10 +102,10 @@ sealed interface NoteDetailUiState {
 @Composable
 private fun NoteDetailUiState.Loaded.titleOrFallback(): String =
     mediaTitle ?: stringResource(
-        if (note.mediaType == MediaType.MOVIES) {
-            R.string.about_movie_deleted_fallback
-        } else {
-            R.string.about_book_deleted_fallback
+        when (note.mediaType) {
+            MediaType.MOVIES -> R.string.about_movie_deleted_fallback
+            MediaType.SERIALS -> R.string.about_series_deleted_fallback
+            MediaType.BOOKS -> R.string.about_book_deleted_fallback
         },
     )
 
@@ -140,19 +141,30 @@ class NoteDetailViewModel @Inject constructor(
                 movieRepository.observeById(note.mediaId),
                 photoRepository.observeByNote(noteId),
             ) { book, movie, photos ->
-                // Владелец — книга или фильм: id у них считаются независимо,
-                // поэтому ищем по паре (id, тип).
+                // Владелец — книга, фильм или сериал: id у них считаются
+                // независимо, поэтому ищем по паре (id, тип). Сериал лежит в
+                // таблице `movies`, но отличается видом строки.
                 val title: String?
                 val subtitle: String
                 val cover: String?
-                if (note.mediaType == MediaType.MOVIES) {
-                    title = movie?.title
-                    subtitle = movie?.director.orEmpty()
-                    cover = movie?.coverPath
-                } else {
-                    title = book?.title
-                    subtitle = book?.author.orEmpty()
-                    cover = book?.coverPath
+                when (note.mediaType) {
+                    MediaType.MOVIES -> {
+                        val row = movie?.takeIf { it.kind == MediaKind.MOVIE }
+                        title = row?.title
+                        subtitle = row?.director.orEmpty()
+                        cover = row?.coverPath
+                    }
+                    MediaType.SERIALS -> {
+                        val row = movie?.takeIf { it.kind == MediaKind.SERIES }
+                        title = row?.title
+                        subtitle = row?.director.orEmpty()
+                        cover = row?.coverPath
+                    }
+                    MediaType.BOOKS -> {
+                        title = book?.title
+                        subtitle = book?.author.orEmpty()
+                        cover = book?.coverPath
+                    }
                 }
                 NoteDetailUiState.Loaded(
                     note = note,

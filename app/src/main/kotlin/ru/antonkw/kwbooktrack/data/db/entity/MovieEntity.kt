@@ -22,6 +22,9 @@ import ru.antonkw.kwbooktrack.data.snapshot.ExtraField
         Index(value = ["title_search"]),
         Index(value = ["people_search"]),
         Index(value = ["watched_at"]),
+        // Вид строки (фильм или сериал) фильтруется в каждом запросе к
+        // фильмам: без индекса это полный просмотр таблицы.
+        Index(value = ["kind"]),
     ],
 )
 data class MovieEntity(
@@ -79,4 +82,13 @@ data class MovieEntity(
     val peopleSearch: String = "",
     @ColumnInfo(name = "extra_fields")
     val extraFields: Map<String, ExtraField> = emptyMap(),
+    /**
+     * Фильм это или сериал.
+     *
+     * Колонка добавлена миграцией 14 → 15, поэтому значение по умолчанию
+     * продублировано в `defaultValue`: Room сверяет значение по умолчанию
+     * со схемой базы, и без него проверка схемы упала бы.
+     */
+    @ColumnInfo(name = "kind", defaultValue = "'MOVIE'")
+    val kind: MediaKind = MediaKind.MOVIE,
 )

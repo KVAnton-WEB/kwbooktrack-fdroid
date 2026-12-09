@@ -50,11 +50,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.exporter.AppVersionProvider
+import ru.antonkw.kwbooktrack.data.exporter.ExportCounts
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.media.MediaTypeStore
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.settings.AppLanguage
 import ru.antonkw.kwbooktrack.data.settings.SettingsStore
 import ru.antonkw.kwbooktrack.data.settings.ThemeMode
@@ -72,6 +75,7 @@ private val AUTHOR_LINKS = listOf(
     // F-Droid собирает из зеркала kwbooktrack-fdroid: там лежат исходники той
     // самой версии, которую устанавливает пользователь. Ссылка на основной
     // репозиторий сбивала бы с толку, если версии разойдутся.
+    R.string.about_link_site to "https://kwbooktrack.me",
     R.string.about_link_github to "https://github.com/KVAnton-WEB/kwbooktrack-fdroid",
     R.string.about_link_telegram to "https://t.me/AntonKw",
 )
@@ -95,17 +99,38 @@ data class AboutInfo(
     val totalBooks: Int,
     val finishedBooks: Int,
     val totalMovies: Int,
+    val totalSeries: Int,
+    val watchedEpisodes: Int,
 )
+
+/**
+ * Число, о котором говорит подпись об успехе экспорта `.tc`.
+ *
+ * Сериалы лежат в той же таблице, что и фильмы, но считаются отдельно: у
+ * выгрузки сериалов счётчик фильмов пуст, и подпись «0 сериалов» была бы
+ * враньём.
+ */
+internal fun exportSuccessCount(
+    kind: ExportKind?,
+    mediaType: MediaType?,
+    counts: ExportCounts,
+): Int = when {
+    kind != ExportKind.TELLICO -> counts.books
+    mediaType == MediaType.SERIALS -> counts.series
+    mediaType == MediaType.MOVIES -> counts.movies
+    else -> counts.books
+}
 
 @HiltViewModel
 class AboutViewModel @Inject constructor(
     private val bookRepository: BookRepository,
     private val movieRepository: MovieRepository,
+    private val seriesRepository: SeriesRepository,
     private val mediaTypeStore: MediaTypeStore,
     private val appVersionProvider: AppVersionProvider,
     private val settingsStore: SettingsStore,
 ) : ViewModel() {
-    private val _info = MutableStateFlow(AboutInfo(appVersionProvider.appVersion, 0, 0, 0))
+    private val _info = MutableStateFlow(AboutInfo(appVersionProvider.appVersion, 0, 0, 0, 0, 0))
     val info: StateFlow<AboutInfo> = _info.asStateFlow()
 
     /**
@@ -141,8 +166,17 @@ class AboutViewModel @Inject constructor(
             combine(
                 bookRepository.observeCounts(),
                 movieRepository.observeCount(),
-            ) { books, movies ->
-                AboutInfo(appVersionProvider.appVersion, books.total, books.finished, movies)
+                movieRepository.observeCount(MediaKind.SERIES),
+                seriesRepository.observeWatchedEpisodesCount(),
+            ) { books, movies, series, watchedEpisodes ->
+                AboutInfo(
+                    appVersionProvider.appVersion,
+                    books.total,
+                    books.finished,
+                    movies,
+                    series,
+                    watchedEpisodes,
+                )
             }.collect { _info.value = it }
         }
     }
@@ -186,18 +220,22 @@ fun AboutScreen(
     val exportSuccessZipFormat = stringResource(R.string.export_success_zip_format)
     val exportSuccessBooksFormat = stringResource(R.string.export_success_books_format)
     val exportSuccessMoviesFormat = stringResource(R.string.export_success_movies_format)
+    val exportSuccessSeriesFormat = stringResource(R.string.export_success_series_format)
     LaunchedEffect(exportState.lastManifest) {
         val m = exportState.lastManifest ?: return@LaunchedEffect
         // Подпись зависит от того, что выгрузили: в своём zip-бэкапе и книги,
         // и фильмы, а в родном `.tc` — одна коллекция.
-        val text = when {
-            exportState.exportedKind == ExportKind.TELLICO &&
-                exportState.exportedMediaType == MediaType.MOVIES ->
-                exportSuccessMoviesFormat.format(m.counts.movies)
-            exportState.exportedKind == ExportKind.TELLICO ->
-                exportSuccessBooksFormat.format(m.counts.books)
-            else ->
-                exportSuccessZipFormat.format(m.counts.books, m.counts.movies, m.counts.photos)
+        val text = if (exportState.exportedKind == ExportKind.TELLICO) {
+            val format = when (exportState.exportedMediaType) {
+                MediaType.SERIALS -> exportSuccessSeriesFormat
+                MediaType.MOVIES -> exportSuccessMoviesFormat
+                else -> exportSuccessBooksFormat
+            }
+            format.format(
+                exportSuccessCount(exportState.exportedKind, exportState.exportedMediaType, m.counts),
+            )
+        } else {
+            exportSuccessZipFormat.format(m.counts.books, m.counts.movies, m.counts.photos)
         }
         snackbarHostState.showSnackbar(text)
         exportViewModel.acknowledge()
@@ -247,6 +285,8 @@ fun AboutScreen(
                     Text(stringResource(R.string.about_library), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.about_total_books, info.totalBooks), style = MaterialTheme.typography.bodyLarge)
                     Text(stringResource(R.string.about_total_movies, info.totalMovies), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.about_total_series, info.totalSeries), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.about_watched_episodes, info.watchedEpisodes), style = MaterialTheme.typography.bodyLarge)
                     val percent = if (info.totalBooks > 0) (info.finishedBooks * 100 / info.totalBooks) else 0
                     Text(
                         stringResource(R.string.about_finished_books, info.finishedBooks, info.totalBooks, percent),

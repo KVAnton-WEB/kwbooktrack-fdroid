@@ -69,7 +69,8 @@ class NoteEditorViewModel @Inject constructor(
     private val _loadedKind = MutableStateFlow<NoteKind?>(null)
     val loadedKind: StateFlow<NoteKind?> = _loadedKind.asStateFlow()
 
-    private val _state = MutableStateFlow(NoteEditorState(showPage = mediaType != MediaType.MOVIES))
+    // Страница — понятие книги: у фильма и сериала её нет.
+    private val _state = MutableStateFlow(NoteEditorState(showPage = mediaType == MediaType.BOOKS))
     val state: StateFlow<NoteEditorState> = _state.asStateFlow()
 
     init {
@@ -87,7 +88,7 @@ class NoteEditorViewModel @Inject constructor(
                     body = note?.bodyMd.orEmpty(),
                     existingPhotos = photos,
                     loaded = true,
-                    showPage = (note?.mediaType ?: mediaType) != MediaType.MOVIES,
+                    showPage = (note?.mediaType ?: mediaType) == MediaType.BOOKS,
                 )
             }
         } else {

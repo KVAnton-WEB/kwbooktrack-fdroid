@@ -17,6 +17,7 @@ import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.importer.ImportKwBooktrackZipUseCase
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.NoteRepository
@@ -69,6 +70,7 @@ class KwBooktrackZipDatesTest {
                 photoDao = sourceDb.photoDao(),
                 tagDao = sourceDb.tagDao(),
                 mediaDateDao = sourceDb.mediaDateDao(),
+                seriesDao = sourceDb.seriesDao(),
             ),
             versionProvider = object : AppVersionProvider {
                 override val appVersion: String = "0.1.0"
@@ -92,6 +94,7 @@ class KwBooktrackZipDatesTest {
                 tagRepository = TagRepository(targetDb.tagDao()),
                 photoRepository = targetPhotos,
                 mediaDateRepository = MediaDateRepository(targetDb.mediaDateDao()),
+                seriesRepository = SeriesRepository(targetDb.seriesDao(), targetDb),
                 photoStorage = FilePhotoStorage(context),
                 transcoder = CoverTranscoder(),
             ),

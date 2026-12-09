@@ -10,13 +10,20 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaSource
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.SaveMovieUseCase
+import ru.antonkw.kwbooktrack.data.repository.SaveSeriesUseCase
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
+import ru.antonkw.kwbooktrack.data.repository.SeasonWithEpisodes
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.storage.CoverStorage
 import ru.antonkw.kwbooktrack.data.time.toDayDate
 import ru.antonkw.kwbooktrack.data.time.toDayMs
@@ -29,7 +36,26 @@ import javax.inject.Inject
 enum class MovieEditError {
     /** Дата введена, но не разобралась — молча терять её нельзя. */
     INVALID_DATE,
+
+    /** Сезон или эпизод без номера, либо номер повторился. */
+    INVALID_SEASON,
 }
+
+/** Строка формы эпизода сериала. */
+data class EpisodeForm(
+    val number: String = "",
+    val title: String = "",
+    val originalTitle: String = "",
+    val duration: String = "",
+    val airDate: String = "",
+)
+
+/** Строка формы сезона сериала вместе со своими эпизодами. */
+data class SeasonForm(
+    val number: String = "",
+    val title: String = "",
+    val episodes: List<EpisodeForm> = emptyList(),
+)
 
 /** Состояние формы редактирования фильма. */
 data class MovieEditState(
@@ -48,6 +74,10 @@ data class MovieEditState(
     val isDownloaded: Boolean = false,
     val plot: String = "",
     val coverPath: String? = null,
+    /** Сезоны и эпизоды сериала — у фильма их нет. */
+    val seasons: List<SeasonForm> = emptyList(),
+    /** Фильм это или сериал: от вида записи зависит форма и сохранение. */
+    val kind: MediaKind = MediaKind.MOVIE,
     val saved: Boolean = false,
     val loading: Boolean = false,
     val error: MovieEditError? = null,
@@ -70,14 +100,23 @@ class MovieEditViewModel @Inject constructor(
     private val movieRepository: MovieRepository,
     private val mediaDateRepository: MediaDateRepository,
     private val saveMovieUseCase: SaveMovieUseCase,
+    private val saveSeriesUseCase: SaveSeriesUseCase,
+    private val seriesRepository: SeriesRepository,
     @ApplicationContext private val context: Context,
     private val coverStorage: CoverStorage,
 ) : ViewModel() {
 
-    private val editingMovieId: Long = savedStateHandle.get<Long>(KEY_MOVIE_ID) ?: 0L
-    val isEditing: Boolean = editingMovieId > 0L
+    /** Фильм это или сериал — по маршруту. */
+    private val kind: MediaKind = savedStateHandle.get<String>(KEY_MEDIA_KIND)
+        ?.let { raw -> runCatching { MediaKind.valueOf(raw) }.getOrNull() }
+        ?: MediaKind.MOVIE
 
-    private val _state = MutableStateFlow(MovieEditState(loading = isEditing))
+    /** id правимой записи: фильма или сериала — маршруты разные. */
+    private val editingMediaId: Long =
+        savedStateHandle.get<Long>(KEY_MOVIE_ID) ?: savedStateHandle.get<Long>(KEY_SERIES_ID) ?: 0L
+    val isEditing: Boolean = editingMediaId > 0L
+
+    private val _state = MutableStateFlow(MovieEditState(loading = isEditing, kind = kind))
     val state: StateFlow<MovieEditState> = _state.asStateFlow()
 
     /** Обложка, сохранённая в БД до правки: её надо убрать, если её заменили. */
@@ -89,7 +128,7 @@ class MovieEditViewModel @Inject constructor(
      * В режиме правки перезаписывается после загрузки фильма: пустая форма
      * делала бы её «грязной» сразу.
      */
-    private var initialSnapshot: MovieEditState = MovieEditState(loading = isEditing)
+    private var initialSnapshot: MovieEditState = MovieEditState(loading = isEditing, kind = kind)
 
     /** Идёт запись фильма: повторное «Сохранить» до её конца — no-op. */
     private var saving = false
@@ -110,8 +149,10 @@ class MovieEditViewModel @Inject constructor(
     init {
         if (isEditing) {
             viewModelScope.launch {
-                val movie = movieRepository.findById(editingMovieId) ?: return@launch
+                val movie = movieRepository.findById(editingMediaId) ?: return@launch
                 originalCoverPath = movie.coverPath
+                // У сериала даты — его собственные: они лежат с типом SERIALS.
+                val mediaType = if (kind == MediaKind.SERIES) MediaType.SERIALS else MediaType.MOVIES
                 _state.value = MovieEditState(
                     title = movie.title,
                     originalTitle = movie.originalTitle.orEmpty(),
@@ -122,15 +163,39 @@ class MovieEditViewModel @Inject constructor(
                     cast = movie.cast.orEmpty(),
                     duration = movie.durationMin?.toString().orEmpty(),
                     rating = movie.rating,
-                    watchedDates = loadWatchDates(movie.watchedAt, mediaDateRepository.getFor(movie.id, MediaType.MOVIES)),
+                    watchedDates = loadWatchDates(movie.watchedAt, mediaDateRepository.getFor(movie.id, mediaType)),
                     url = movie.url.orEmpty(),
                     isDownloaded = movie.isDownloaded,
                     plot = movie.plot.orEmpty(),
                     coverPath = movie.coverPath,
+                    seasons = if (kind == MediaKind.SERIES) loadSeasons(movie.id) else emptyList(),
+                    kind = kind,
                     loading = false,
                 )
                 initialSnapshot = _state.value
             }
+        }
+    }
+
+    /** Сезоны и эпизоды сериала — в форму. */
+    private suspend fun loadSeasons(seriesId: Long): List<SeasonForm> {
+        val seasons = seriesRepository.observeSeasons(seriesId).first()
+        val episodes = seriesRepository.observeEpisodes(seriesId).first()
+        val bySeason = episodes.groupBy { it.seasonId }
+        return seasons.map { season ->
+            SeasonForm(
+                number = season.number.toString(),
+                title = season.title.orEmpty(),
+                episodes = bySeason[season.id].orEmpty().map { episode ->
+                    EpisodeForm(
+                        number = episode.number.toString(),
+                        title = episode.title.orEmpty(),
+                        originalTitle = episode.originalTitle.orEmpty(),
+                        duration = episode.durationMin?.toString().orEmpty(),
+                        airDate = episode.airDate?.let { DATE_FMT.format(it.toDayDate()) }.orEmpty(),
+                    )
+                },
+            )
         }
     }
 
@@ -158,7 +223,72 @@ class MovieEditViewModel @Inject constructor(
                 .ifEmpty { listOf("") },
         )
     }
+    /** Добавить сезон в форму. */
+    fun addSeason() = update { copy(seasons = seasons + SeasonForm()) }
+
+    fun removeSeason(index: Int) = update {
+        copy(seasons = seasons.filterIndexed { i, _ -> i != index })
+    }
+
+    fun setSeasonNumber(index: Int, value: String) = update {
+        copy(seasons = seasons.mapIndexed { i, s -> if (i == index) s.copy(number = value) else s })
+    }
+
+    fun setSeasonTitle(index: Int, value: String) = update {
+        copy(seasons = seasons.mapIndexed { i, s -> if (i == index) s.copy(title = value) else s })
+    }
+
+    fun addEpisode(seasonIndex: Int) = update {
+        copy(
+            seasons = seasons.mapIndexed { i, s ->
+                if (i == seasonIndex) s.copy(episodes = s.episodes + EpisodeForm()) else s
+            },
+        )
+    }
+
+    fun removeEpisode(seasonIndex: Int, episodeIndex: Int) = update {
+        copy(
+            seasons = seasons.mapIndexed { i, s ->
+                if (i != seasonIndex) s
+                else s.copy(episodes = s.episodes.filterIndexed { j, _ -> j != episodeIndex })
+            },
+        )
+    }
+
+    fun setEpisodeNumber(seasonIndex: Int, episodeIndex: Int, value: String) =
+        updateEpisode(seasonIndex, episodeIndex) { copy(number = value) }
+
+    fun setEpisodeTitle(seasonIndex: Int, episodeIndex: Int, value: String) =
+        updateEpisode(seasonIndex, episodeIndex) { copy(title = value) }
+
+    fun setEpisodeOriginalTitle(seasonIndex: Int, episodeIndex: Int, value: String) =
+        updateEpisode(seasonIndex, episodeIndex) { copy(originalTitle = value) }
+
+    fun setEpisodeDuration(seasonIndex: Int, episodeIndex: Int, value: String) =
+        updateEpisode(seasonIndex, episodeIndex) { copy(duration = value.filter { it.isDigit() }) }
+
+    fun setEpisodeAirDate(seasonIndex: Int, episodeIndex: Int, value: String) =
+        updateEpisode(seasonIndex, episodeIndex) { copy(airDate = value) }
+
+    private fun updateEpisode(
+        seasonIndex: Int,
+        episodeIndex: Int,
+        block: EpisodeForm.() -> EpisodeForm,
+    ) = update {
+        copy(
+            seasons = seasons.mapIndexed { i, season ->
+                if (i != seasonIndex) season
+                else season.copy(
+                    episodes = season.episodes.mapIndexed { j, episode ->
+                        if (j == episodeIndex) episode.block() else episode
+                    },
+                )
+            },
+        )
+    }
+
     fun setUrl(value: String) = update { copy(url = value) }
+
     fun setPlot(value: String) = update { copy(plot = value) }
     fun setDownloaded(value: Boolean) = update { copy(isDownloaded = value) }
     fun setRating(value: Int?) = update { copy(rating = value) }
@@ -221,6 +351,14 @@ class MovieEditViewModel @Inject constructor(
             _state.value = s.copy(error = MovieEditError.INVALID_DATE, errorNonce = s.errorNonce + 1)
             return
         }
+        // Сезон без номера, эпизод без номера или повторяющийся номер — ошибка
+        // формы, а не «сезон без эпизодов»: молча пропустить его нельзя,
+        // прогресс по нему считался бы неправильно.
+        val seasons = if (kind == MediaKind.SERIES) buildSeasons(s.seasons) else null
+        if (kind == MediaKind.SERIES && seasons == null) {
+            _state.value = s.copy(error = MovieEditError.INVALID_SEASON, errorNonce = s.errorNonce + 1)
+            return
+        }
         saving = true
         viewModelScope.launch {
             try {
@@ -229,7 +367,7 @@ class MovieEditViewModel @Inject constructor(
                 // Остальные — дополнительные.
                 val dates = s.watchedDates.mapNotNull { parseDate(it) }.sorted()
                 val form = MovieEntity(
-                    id = if (isEditing) editingMovieId else 0L,
+                    id = if (isEditing) editingMediaId else 0L,
                     title = s.title.trim(),
                     originalTitle = s.originalTitle.trim().takeIf { it.isNotEmpty() },
                     year = s.year.toIntOrNull(),
@@ -248,13 +386,14 @@ class MovieEditViewModel @Inject constructor(
                     createdAt = 0L,
                     updatedAt = System.currentTimeMillis(),
                     source = MediaSource.MANUAL,
+                    kind = kind,
                 )
-                val movieId = if (isEditing) {
-                    val existing = movieRepository.findById(editingMovieId) ?: return@launch
+                val mediaId = if (isEditing) {
+                    val existing = movieRepository.findById(editingMediaId) ?: return@launch
                     // Поля, которых в форме нет (комментарии Tellico, чужие
                     // поля, источник), сохраняем: правка названия не должна
                     // стирать то, что приехало из импорта.
-                    saveMovieUseCase(
+                    saveRecord(
                         form.copy(
                             comments = existing.comments,
                             extraFields = existing.extraFields,
@@ -262,11 +401,12 @@ class MovieEditViewModel @Inject constructor(
                             createdAt = existing.createdAt,
                         ),
                         dates.drop(1),
+                        seasons,
                     )
                 } else {
-                    saveMovieUseCase(form, dates.drop(1))
+                    saveRecord(form, dates.drop(1), seasons)
                 }
-                if (movieId <= 0L) return@launch
+                if (mediaId <= 0L) return@launch
                 // Прежняя обложка больше не нужна: путь новой — с UUID-именем.
                 originalCoverPath
                     ?.takeIf { it != coverPath }
@@ -277,6 +417,60 @@ class MovieEditViewModel @Inject constructor(
                 saving = false
             }
         }
+    }
+
+    /** Запись фильма или сериала — по виду записи. */
+    private suspend fun saveRecord(
+        form: MovieEntity,
+        dates: List<Long>,
+        seasons: List<SeasonWithEpisodes>?,
+    ): Long = if (kind == MediaKind.SERIES) {
+        saveSeriesUseCase(form, seasons.orEmpty(), dates)
+    } else {
+        saveMovieUseCase(form, dates)
+    }
+
+    /**
+     * Сезоны и эпизоды формы — в строки базы.
+     *
+     * null, если форма неверна: сезон без номера, эпизод без номера или
+     * повторяющийся номер.
+     */
+    private fun buildSeasons(forms: List<SeasonForm>): List<SeasonWithEpisodes>? {
+        val seasonNumbers = mutableSetOf<Int>()
+        val result = mutableListOf<SeasonWithEpisodes>()
+        for (form in forms) {
+            // Номер сезона — положительный: нулевой и отрицательный — это
+            // не «номер», а season без номера.
+            val number = form.number.trim().toIntOrNull()?.takeIf { it > 0 } ?: return null
+            if (!seasonNumbers.add(number)) return null
+            val episodeNumbers = mutableSetOf<Int>()
+            val episodes = form.episodes.map { episode ->
+                val episodeNumber = episode.number.trim().toIntOrNull()?.takeIf { it > 0 } ?: return null
+                if (!episodeNumbers.add(episodeNumber)) return null
+                val airDateRaw = episode.airDate.trim()
+                val airDate = if (airDateRaw.isEmpty()) null else parseDate(airDateRaw) ?: return null
+                SeriesEpisodeEntity(
+                    seasonId = 0L,
+                    seriesId = 0L,
+                    number = episodeNumber,
+                    title = episode.title.trim().takeIf { it.isNotEmpty() },
+                    originalTitle = episode.originalTitle.trim().takeIf { it.isNotEmpty() },
+                    durationMin = episode.duration.trim().toIntOrNull(),
+                    airDate = airDate,
+                )
+            }
+            result += SeasonWithEpisodes(
+                season = SeriesSeasonEntity(
+                    seriesId = 0L,
+                    number = number,
+                    title = form.title.trim().takeIf { it.isNotEmpty() },
+                    episodesCount = episodes.size,
+                ),
+                episodes = episodes,
+            )
+        }
+        return result
     }
 
     /** Даты просмотра фильма — по возрастанию, в виде строк формы. */
@@ -298,6 +492,13 @@ class MovieEditViewModel @Inject constructor(
 
     companion object {
         const val KEY_MOVIE_ID = "movieId"
+
+        /** id сериала — маршрут сериалов другой. */
+        const val KEY_SERIES_ID = "seriesId"
+
+        /** Вид записи: фильм или сериал. */
+        const val KEY_MEDIA_KIND = "kind"
+
         private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
     }
 }

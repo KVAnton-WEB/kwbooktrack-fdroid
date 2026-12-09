@@ -28,6 +28,7 @@ import ru.antonkw.kwbooktrack.data.media.MediaTypeStore
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.SessionRepository
+import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.time.toDayMs
 import java.time.LocalDate
 
@@ -67,7 +68,7 @@ class StatisticsViewModelTest {
 
     @Test
     fun emptyInputsYieldZeroStats() = runTest(dispatcher) {
-        val vm = StatisticsViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore)
+        val vm = StatisticsViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore, SeriesRepository(db.seriesDao(), db))
         advanceUntilIdle()
         val stats = vm.stats.first { it is StatisticsData.Books && it.stats.totalSessions == 0 }
             .let { (it as StatisticsData.Books).stats }
@@ -92,7 +93,7 @@ class StatisticsViewModelTest {
             ReadingSessionEntity(bookId = 1L, startedAt = today, endPage = 100, durationSec = 600L),
         )
 
-        val vm = StatisticsViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore)
+        val vm = StatisticsViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore, SeriesRepository(db.seriesDao(), db))
         advanceUntilIdle()
         val stats = vm.stats.first { it is StatisticsData.Books && it.stats.totalSessions == 1 }
             .let { (it as StatisticsData.Books).stats }
@@ -102,7 +103,7 @@ class StatisticsViewModelTest {
 
     @Test
     fun setModeAndStepYearRoundTrip() = runTest(dispatcher) {
-        val vm = StatisticsViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore)
+        val vm = StatisticsViewModel(bookRepository, movieRepository, sessionRepository, mediaDates, mediaTypeStore, SeriesRepository(db.seriesDao(), db))
         advanceUntilIdle()
 
         vm.setMode(ChartMode.BY_YEAR)
