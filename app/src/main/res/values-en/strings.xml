@@ -281,6 +281,8 @@
     <string name="stats_tab_years">Years</string>
     <string name="stats_chart_pages_by_month">Pages per month — %1$s</string>
     <string name="stats_chart_pages_by_year">Pages per year</string>
+    <string name="stats_chart_avg_pages_by_month">Average pages per reading day — %1$s</string>
+    <string name="stats_chart_avg_pages_by_year">Average pages per reading day by year</string>
     <string name="stats_chart_finished_by_month">Books finished per month — %1$s</string>
     <string name="stats_chart_finished_by_year">Books finished per year</string>
     <string name="stats_chart_purchased_by_month">Books purchased per month — %1$s</string>

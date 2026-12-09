@@ -191,6 +191,7 @@ class LibrarySeriesTest {
         SavedStateHandle(),
         TagRepository(db.tagDao()),
         seriesRepository,
+        ru.antonkw.kwbooktrack.data.settings.SettingsStore(ApplicationProvider.getApplicationContext()),
     ).also { TestViewModels.track(it) }
 
     private fun series(title: String) = MovieEntity(

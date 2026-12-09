@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import ru.antonkw.kwbooktrack.R
 import ru.antonkw.kwbooktrack.data.db.entity.BookEntity
 import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
@@ -40,6 +41,7 @@ import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.SessionRepository
 import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.repository.TagRepository
+import ru.antonkw.kwbooktrack.data.settings.SettingsStore
 import ru.antonkw.kwbooktrack.data.time.toDayDate
 import ru.antonkw.kwbooktrack.ui.common.PeriodOption
 import ru.antonkw.kwbooktrack.ui.common.PeriodOptions
@@ -145,7 +147,6 @@ sealed interface LibraryUiState {
         /** Тип носителя, к которому относится содержимое. */
         val mediaType: MediaType,
         val query: String,
-        val isGrid: Boolean,
         val filter: LibraryFilterState,
     ) : LibraryUiState
 }
@@ -165,10 +166,17 @@ class LibraryViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val tagRepository: TagRepository,
     private val seriesRepository: SeriesRepository,
+    private val settings: SettingsStore,
 ) : ViewModel() {
 
     private val query = MutableStateFlow(savedStateHandle.get<String>(KEY_QUERY) ?: "")
-    private val isGrid = MutableStateFlow(savedStateHandle.get<Boolean>(KEY_GRID) ?: false)
+
+    /** Текущий тип носителя — общий для списка, календаря и статистики. */
+    val currentMediaType: StateFlow<MediaType> = mediaTypeStore.type
+
+    /** Раскладка списка; у книг, фильмов и сериалов она своя и переживает перезапуск. */
+    private val isGrid = MutableStateFlow(settings.gridLayout(currentMediaType.value))
+
     private val bookFilter = MutableStateFlow(readBookFilter())
     private val movieFilter = MutableStateFlow(readMovieFilter())
     private val seriesFilter = MutableStateFlow(readSeriesFilter())
@@ -179,8 +187,12 @@ class LibraryViewModel @Inject constructor(
         Triple(bf, mf, sf)
     }
 
-    /** Текущий тип носителя — общий для списка, календаря и статистики. */
-    val currentMediaType: StateFlow<MediaType> = mediaTypeStore.type
+    init {
+        // Переключил тип носителя — вернулась его раскладка.
+        viewModelScope.launch {
+            currentMediaType.collect { type -> isGrid.value = settings.gridLayout(type) }
+        }
+    }
 
     /**
      * Период хранится датой начала и флагом «весь год»: из них он
@@ -290,8 +302,7 @@ class LibraryViewModel @Inject constructor(
         query.debounce(150),
         typeFilters,
         period,
-        isGrid,
-    ) { q, tf, p, grid -> Filters(q, tf.first, tf.second, tf.third, p, grid) }
+    ) { q, tf, p -> Filters(q, tf.first, tf.second, tf.third, p) }
         .flatMapLatest { filters -> load(filters) }
         .onStart { emit(LibraryUiState.Loading) }
         .catch { e ->
@@ -304,7 +315,6 @@ class LibraryViewModel @Inject constructor(
                     items = emptyList(),
                     mediaType = currentMediaType.value,
                     query = query.value,
-                    isGrid = isGrid.value,
                     filter = filterState(),
                 ),
             )
@@ -361,7 +371,6 @@ class LibraryViewModel @Inject constructor(
             ),
             mediaType = MediaType.BOOKS,
             query = filters.query,
-            isGrid = filters.isGrid,
             filter = filterState(filters),
         )
 
@@ -375,7 +384,6 @@ class LibraryViewModel @Inject constructor(
                 .map { LibraryItem.Movie(it) },
             mediaType = MediaType.MOVIES,
             query = filters.query,
-            isGrid = filters.isGrid,
             filter = filterState(filters),
         )
 
@@ -410,7 +418,6 @@ class LibraryViewModel @Inject constructor(
             items = applySeriesFilters(items, filters, watchesBySeries),
             mediaType = MediaType.SERIALS,
             query = filters.query,
-            isGrid = filters.isGrid,
             filter = filterState(filters),
         )
     }
@@ -471,8 +478,12 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun toggleLayout() {
-        isGrid.value = !isGrid.value
-        savedStateHandle[KEY_GRID] = isGrid.value
+        val type = currentMediaType.value
+        // База флипа — та же настройка, из которой читается раскладка типа:
+        // кэш isGrid может ещё хранить значение предыдущего типа.
+        val next = !settings.gridLayout(type)
+        isGrid.value = next
+        settings.setGridLayout(type, next)
     }
 
     fun setMediaType(type: MediaType) {
@@ -524,7 +535,6 @@ class LibraryViewModel @Inject constructor(
         movieFilter.value,
         seriesFilter.value,
         period.value,
-        isGrid.value,
     )
 
     /** Снимок фильтров — для combine: шести потоков в один combine не положить. */
@@ -534,13 +544,11 @@ class LibraryViewModel @Inject constructor(
         val movieFilter: MovieFilterType,
         val seriesFilter: SeriesFilterType,
         val period: PeriodOption,
-        val isGrid: Boolean,
     )
 
     companion object {
         private const val TAG = "LibraryViewModel"
         private const val KEY_QUERY = "query"
-        private const val KEY_GRID = "isGrid"
         private const val KEY_BOOK_FILTER = "bookFilter"
         private const val KEY_MOVIE_FILTER = "movieFilter"
         private const val KEY_SERIES_FILTER = "seriesFilter"

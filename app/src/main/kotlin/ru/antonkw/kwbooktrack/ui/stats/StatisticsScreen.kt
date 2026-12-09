@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.antonkw.kwbooktrack.data.stats.DailyPages
 import ru.antonkw.kwbooktrack.data.stats.MonthlyBooks
 import ru.antonkw.kwbooktrack.data.stats.MonthlyPages
 import ru.antonkw.kwbooktrack.data.stats.MovieStats
@@ -52,6 +53,7 @@ import ru.antonkw.kwbooktrack.data.stats.YearlyPages
 import ru.antonkw.kwbooktrack.ui.common.formatDuration
 import ru.antonkw.kwbooktrack.ui.common.formatDurationDot
 import kotlin.math.max
+import kotlin.math.roundToInt
 import ru.antonkw.kwbooktrack.R
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -177,6 +179,19 @@ private fun BookCharts(stats: ReadingStats, selection: ChartSelection) {
         values = when (selection.mode) {
             ChartMode.BY_MONTH -> chartPagesByMonth(stats.monthlyPages, selection.year)
             ChartMode.BY_YEAR -> chartPagesByYear(stats.yearlyPages)
+        },
+    )
+
+    ChartCard(
+        title = when (selection.mode) {
+            ChartMode.BY_MONTH -> stringResource(R.string.stats_chart_avg_pages_by_month, periodLabel)
+            ChartMode.BY_YEAR -> stringResource(R.string.stats_chart_avg_pages_by_year)
+        },
+        labels = chartLabels,
+        scrollable = selection.mode == ChartMode.BY_YEAR,
+        values = when (selection.mode) {
+            ChartMode.BY_MONTH -> chartAvgPagesByMonth(stats.dailyPages, selection.year)
+            ChartMode.BY_YEAR -> chartAvgPagesByYear(stats.dailyPages)
         },
     )
 
@@ -385,6 +400,29 @@ internal fun chartPagesByMonth(monthly: List<MonthlyPages>, year: Int): Map<Int,
 /** Страниц по годам — для графика. */
 internal fun chartPagesByYear(yearly: List<YearlyPages>): Map<Int, Int> =
     yearly.associate { it.year to it.pages.coerceAtLeast(0) }
+
+/**
+ * Среднее число страниц за день чтения по месяцам года.
+ *
+ * Знаменатель — только дни, в которых был журнал; месяц без чтения — 0,
+ * а не деление на календарное число дней.
+ */
+internal fun chartAvgPagesByMonth(daily: List<DailyPages>, year: Int): Map<Int, Int> {
+    val byMonth = daily.filter { it.date.year == year }.groupBy { it.date.monthValue }
+    return (1..12).associateWith { avgPagesPerReadingDay(byMonth[it].orEmpty()) }
+}
+
+/** Среднее число страниц за день чтения по годам. */
+internal fun chartAvgPagesByYear(daily: List<DailyPages>): Map<Int, Int> =
+    daily.groupBy { it.date.year }.mapValues { (_, days) -> avgPagesPerReadingDay(days) }
+
+/** Среднее за активный день; пустой список — 0. */
+private fun avgPagesPerReadingDay(days: List<DailyPages>): Int =
+    if (days.isEmpty()) {
+        0
+    } else {
+        (days.sumOf { it.pages }.toDouble() / days.size).roundToInt().coerceAtLeast(0)
+    }
 
 /**
  * Годы для графика — только те, где есть данные.

@@ -6,6 +6,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -45,10 +46,25 @@ class SettingsStore @Inject constructor(
         _language.value = language
     }
 
+    /** Раскладка списка «плитки» — своя у книг, фильмов и сериалов. */
+    fun gridLayout(type: MediaType): Boolean = prefs.getBoolean(gridKey(type), false)
+
+    fun setGridLayout(type: MediaType, value: Boolean) {
+        prefs.edit().putBoolean(gridKey(type), value).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "kwbooktrack_settings"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_LANGUAGE = "language"
+
+        // Явные ключи: переименование константы MediaType не должно терять
+        // сохранённые раскладки пользователей.
+        private fun gridKey(type: MediaType) = when (type) {
+            MediaType.BOOKS -> "grid_books"
+            MediaType.MOVIES -> "grid_movies"
+            MediaType.SERIALS -> "grid_serials"
+        }
 
         private fun prefs(context: Context) =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

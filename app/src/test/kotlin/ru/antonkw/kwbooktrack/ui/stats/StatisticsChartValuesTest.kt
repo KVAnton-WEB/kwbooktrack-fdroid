@@ -2,8 +2,10 @@ package ru.antonkw.kwbooktrack.ui.stats
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import ru.antonkw.kwbooktrack.data.stats.DailyPages
 import ru.antonkw.kwbooktrack.data.stats.MonthlyPages
 import ru.antonkw.kwbooktrack.data.stats.YearlyPages
+import java.time.LocalDate
 
 /**
  * Значения графика «страниц»: месяц не может показывать отрицательное число
@@ -59,5 +61,40 @@ class StatisticsChartValuesTest {
     fun otherYearsAreNotMixedIn() {
         val values = chartPagesByMonth(listOf(MonthlyPages(2025, 3, 50)), 2026)
         assertThat(values[3]).isEqualTo(0)
+    }
+
+    @Test
+    fun averageCountsOnlyDaysWithJournal() {
+        // Март: три дня чтения на 90 страниц; дней без журнала в dailyPages
+        // нет вовсе, поэтому среднее 90 / 3, а не 90 / 31.
+        val daily = listOf(
+            DailyPages(LocalDate.of(2026, 3, 1), 30),
+            DailyPages(LocalDate.of(2026, 3, 2), 40),
+            DailyPages(LocalDate.of(2026, 3, 20), 20),
+            DailyPages(LocalDate.of(2026, 4, 1), 50),
+        )
+        val values = chartAvgPagesByMonth(daily, 2026)
+        assertThat(values[3]).isEqualTo(30)
+        assertThat(values[4]).isEqualTo(50)
+        assertThat(values[5]).isEqualTo(0)
+    }
+
+    @Test
+    fun averageByYearDoesNotMixYears() {
+        val daily = listOf(
+            DailyPages(LocalDate.of(2025, 12, 31), 10),
+            DailyPages(LocalDate.of(2026, 1, 1), 20),
+            DailyPages(LocalDate.of(2026, 1, 2), 40),
+        )
+        val values = chartAvgPagesByYear(daily)
+        assertThat(values[2025]).isEqualTo(10)
+        assertThat(values[2026]).isEqualTo(30)
+    }
+
+    @Test
+    fun negativeAverageIsShownAsZero() {
+        val daily = listOf(DailyPages(LocalDate.of(2026, 3, 1), -5))
+        assertThat(chartAvgPagesByMonth(daily, 2026)[3]).isEqualTo(0)
+        assertThat(chartAvgPagesByYear(daily)[2026]).isEqualTo(0)
     }
 }
