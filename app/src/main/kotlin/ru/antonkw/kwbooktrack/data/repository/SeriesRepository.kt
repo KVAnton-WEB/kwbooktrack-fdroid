@@ -6,6 +6,7 @@ import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
 import ru.antonkw.kwbooktrack.data.db.dao.SeriesDao
 import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesProgressRow
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -48,6 +49,9 @@ class SeriesRepository @Inject constructor(
     fun observeAllWatches(): Flow<List<EpisodeWatchEntity>> = seriesDao.observeAllWatches()
 
     fun observeWatchedEpisodesCount(): Flow<Int> = seriesDao.observeWatchedEpisodesCount()
+
+    /** Прогресс каждого сериала — сводка «О приложении». */
+    fun observeProgressRows(): Flow<List<SeriesProgressRow>> = seriesDao.observeProgressRows()
 
     /**
      * Перезаписывает сезоны и эпизоды сериала; прогресс не трогает.

@@ -455,6 +455,7 @@
     <string name="series_action_reset_progress">Сбросить прогресс</string>
     <string name="series_detail_title">Сериал</string>
     <string name="series_list_progress">S%1$dE%2$d · %3$d/%4$d</string>
+    <string name="series_progress_format">%1$d / %2$d эпиз. · %3$d%%</string>
     <string name="series_field_season_number">Номер сезона</string>
     <string name="series_field_season_title">Название сезона</string>
     <string name="series_field_episode_number">Номер эпизода</string>
@@ -490,6 +491,6 @@
     <string name="calendar_mode_episodes">Эпизоды</string>
     <string name="about_total_movies">Всего фильмов: %1$d</string>
     <string name="about_total_series">Всего сериалов: %1$d</string>
-    <string name="about_watched_episodes">Просмотрено эпизодов: %1$d</string>
+    <string name="about_watched_episodes">Просмотрено эпизодов: %1$d из %2$d (%3$d%%)</string>
     <string name="export_collection_label">Коллекция для экспорта в Tellico</string>
 </resources>

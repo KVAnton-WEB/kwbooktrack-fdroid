@@ -26,15 +26,18 @@ import ru.antonkw.kwbooktrack.data.db.entity.BookEntity
 import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
 import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
 import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
+import ru.antonkw.kwbooktrack.data.db.entity.MediaDateEntity
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.db.entity.ReadingSessionEntity
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
 import ru.antonkw.kwbooktrack.data.media.MediaTypeStore
 import ru.antonkw.kwbooktrack.data.media.extrasOfType
 import ru.antonkw.kwbooktrack.data.media.mediaDates
 import ru.antonkw.kwbooktrack.data.media.tagMatchedOwners
 import ru.antonkw.kwbooktrack.data.progress.ReadingProgress
+import ru.antonkw.kwbooktrack.data.progress.SeriesProgress
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
@@ -101,8 +104,12 @@ sealed interface LibraryItem {
     /** Сериал: сколько эпизодов просмотрено и где остановились. */
     data class Series(
         val movie: MovieEntity,
+        /** Сколько сезонов у сериала. */
+        val seasonsCount: Int,
         val watchedEpisodes: Int,
         val totalEpisodes: Int,
+        /** Состояние по просмотру — по правилу [SeriesProgress]. */
+        val state: SeriesProgress.State,
         val currentSeason: Int?,
         val currentEpisode: Int?,
     ) : LibraryItem {
@@ -347,7 +354,11 @@ class LibraryViewModel @Inject constructor(
                     },
                     seriesRepository.observeAllEpisodes(),
                     seriesRepository.observeAllWatches(),
-                ) { series, episodes, watches -> seriesItems(filters, series, episodes, watches) }
+                    seriesRepository.observeAllSeasons(),
+                    mediaDateRepository.observeAll(),
+                ) { series, episodes, watches, seasons, dates ->
+                    seriesItems(filters, series, episodes, watches, seasons, dates)
+                }
                 MediaType.BOOKS -> combine(
                     tagIds.flatMapLatest { ids ->
                         bookRepository.search(filters.query.trim(), ids)
@@ -392,30 +403,51 @@ class LibraryViewModel @Inject constructor(
      *
      * «Текущий» эпизод — максимум по паре `(сезон, эпизод)`: так же, как на
      * карточке сериала.
+     *
+     * Дата просмотра сериала — и в самой записи, и в дополнительных датах:
+     * сериал с датой просмотра, но без отметок эпизодов, считается
+     * просмотренным целиком (см. [SeriesProgress]).
      */
     private fun seriesItems(
         filters: Filters,
         series: List<MovieEntity>,
         episodes: List<SeriesEpisodeEntity>,
         watches: List<EpisodeWatchEntity>,
+        seasons: List<SeriesSeasonEntity>,
+        dates: List<MediaDateEntity>,
     ): LibraryUiState {
         val episodesBySeries = episodes.groupBy { it.seriesId }
         val watchesBySeries = watches.groupBy { it.seriesId }
+        val seasonsBySeries = seasons.groupBy { it.seriesId }
+        val extraDates = extrasOfType(dates, MediaType.SERIALS)
+        // Даты просмотра сериала: свои плюс даты отмеченных эпизодов.
+        val datesBySeries = watches.groupBy { it.seriesId }
+            .mapValues { (_, list) -> list.map { it.watchedAt } }
+            .toMutableMap()
+        series.forEach { movie ->
+            val own = listOfNotNull(movie.watchedAt) + extraDates[movie.id].orEmpty()
+            datesBySeries[movie.id] = (datesBySeries[movie.id].orEmpty() + own).sorted()
+        }
         val items = series.map { movie ->
             val seriesWatches = watchesBySeries[movie.id].orEmpty()
             val current = seriesWatches.maxWithOrNull(
                 compareBy({ it.seasonNumber }, { it.episodeNumber }),
             )
+            val total = episodesBySeries[movie.id].orEmpty().size
+            val marked = seriesWatches.size
+            val hasDate = movie.watchedAt != null || extraDates[movie.id].orEmpty().isNotEmpty()
             LibraryItem.Series(
                 movie = movie,
-                watchedEpisodes = seriesWatches.size,
-                totalEpisodes = episodesBySeries[movie.id].orEmpty().size,
+                seasonsCount = seasonsBySeries[movie.id].orEmpty().size,
+                watchedEpisodes = SeriesProgress.watchedEpisodes(total, marked, hasDate),
+                totalEpisodes = total,
+                state = SeriesProgress.state(total, marked, hasDate),
                 currentSeason = current?.seasonNumber,
                 currentEpisode = current?.episodeNumber,
             )
         }
         return LibraryUiState.Loaded(
-            items = applySeriesFilters(items, filters, watchesBySeries),
+            items = applySeriesFilters(items, filters, datesBySeries),
             mediaType = MediaType.SERIALS,
             query = filters.query,
             filter = filterState(filters),
@@ -425,27 +457,22 @@ class LibraryViewModel @Inject constructor(
     /**
      * Фильтры сериалов: по прогрессу и по периоду.
      *
-     * Период — по датам просмотренных эпизодов: у сериала нет своей даты
-     * просмотра, как у фильма.
+     * Период — по датам просмотра: и по датам отмеченных эпизодов, и по
+     * дате просмотра самого сериала.
      */
     private fun applySeriesFilters(
         items: List<LibraryItem.Series>,
         filters: Filters,
-        watchesBySeries: Map<Long, List<EpisodeWatchEntity>>,
+        datesBySeries: Map<Long, List<Long>>,
     ): List<LibraryItem.Series> =
         items.filter { item ->
             val typeOk = when (filters.seriesFilter) {
                 SeriesFilterType.ALL -> true
-                SeriesFilterType.WATCHING ->
-                    // Начат и ещё не закончен: у сериала без эпизодов
-                    // («0 из 0») законченность неизвестна — значит, смотрим.
-                    item.watchedEpisodes > 0 &&
-                        (item.totalEpisodes == 0 || item.watchedEpisodes < item.totalEpisodes)
-                SeriesFilterType.WATCHED ->
-                    item.totalEpisodes > 0 && item.watchedEpisodes >= item.totalEpisodes
-                SeriesFilterType.UNWATCHED -> item.watchedEpisodes == 0
+                SeriesFilterType.WATCHING -> item.state == SeriesProgress.State.WATCHING
+                SeriesFilterType.WATCHED -> item.state == SeriesProgress.State.WATCHED
+                SeriesFilterType.UNWATCHED -> item.state == SeriesProgress.State.UNWATCHED
             }
-            val dates = watchesBySeries[item.id].orEmpty().map { it.watchedAt }
+            val dates = datesBySeries[item.id].orEmpty()
             typeOk && filters.period.matchesAny(*dates.toTypedArray())
         }
 

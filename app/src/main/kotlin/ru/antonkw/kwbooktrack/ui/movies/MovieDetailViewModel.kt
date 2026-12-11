@@ -19,6 +19,7 @@ import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
 import ru.antonkw.kwbooktrack.data.db.entity.PhotoEntity
 import ru.antonkw.kwbooktrack.data.media.mediaDates
+import ru.antonkw.kwbooktrack.data.progress.SeriesProgress
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.NoteRepository
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
@@ -66,7 +67,10 @@ data class SeriesSeasonUi(
 data class SeriesProgressUi(
     val seasonsCount: Int,
     val episodesCount: Int,
+    /** Просмотрено эпизодов — по правилу [SeriesProgress]. */
     val watchedCount: Int,
+    /** Сколько эпизодов отмечено просмотренными вручную. */
+    val markedCount: Int,
     val currentSeason: Int?,
     val currentEpisode: Int?,
 )
@@ -129,6 +133,8 @@ class MovieDetailViewModel @Inject constructor(
         val isSeries = movie?.kind == MediaKind.SERIES
         // Отметки просмотра — по паре (сезон, эпизод).
         val watched = watches.map { it.seasonNumber to it.episodeNumber }.toSet()
+        // Дата просмотра сериала: своей плюс дополнительные.
+        val hasWatchDate = mediaDates(movie?.watchedAt, extraDates.map { it.date }).isNotEmpty()
         // «Текущий» — максимум по этой паре: отметка более раннего эпизода
         // не должна отматывать прогресс назад.
         val current = watches.maxWithOrNull(compareBy({ it.seasonNumber }, { it.episodeNumber }))
@@ -168,7 +174,12 @@ class MovieDetailViewModel @Inject constructor(
                 SeriesProgressUi(
                     seasonsCount = seasons.size,
                     episodesCount = episodes.size,
-                    watchedCount = watched.size,
+                    watchedCount = SeriesProgress.watchedEpisodes(
+                        episodes.size,
+                        watched.size,
+                        hasWatchDate,
+                    ),
+                    markedCount = watched.size,
                     currentSeason = current?.seasonNumber,
                     currentEpisode = current?.episodeNumber,
                 )

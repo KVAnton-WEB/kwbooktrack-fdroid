@@ -147,6 +147,36 @@ class SeriesDetailViewModelTest {
         assertThat(vm.state.value.seriesProgress!!.watchedCount).isEqualTo(0)
     }
 
+    @Test
+    fun watchDateWithoutMarksCountsWholeSeries() = runTest(dispatcher) {
+        // Сериал с датой просмотра, но без отметок эпизодов: просмотрен
+        // целиком, а сброс прогресса трогать нечего — отметок нет.
+        val id = movies.insert(
+            MovieEntity(
+                title = "Тьма",
+                kind = MediaKind.SERIES,
+                watchedAt = 1000L,
+                createdAt = 1L,
+                updatedAt = 1L,
+            ),
+        )
+        val seasonId = db.seriesDao()
+            .insertSeasons(listOf(SeriesSeasonEntity(seriesId = id, number = 1)))
+            .single()
+        db.seriesDao().insertEpisodes(
+            listOf(
+                SeriesEpisodeEntity(seasonId = seasonId, seriesId = id, number = 1),
+                SeriesEpisodeEntity(seasonId = seasonId, seriesId = id, number = 2),
+            ),
+        )
+        val vm = viewModel(id)
+
+        val progress = vm.state.first { it.seriesProgress != null }.seriesProgress!!
+
+        assertThat(progress.watchedCount).isEqualTo(2)
+        assertThat(progress.markedCount).isEqualTo(0)
+    }
+
     /** Сериал: первый сезон с двумя эпизодами, второй — с одним. */
     private suspend fun savedSeries(): Long {
         val id = movies.insert(

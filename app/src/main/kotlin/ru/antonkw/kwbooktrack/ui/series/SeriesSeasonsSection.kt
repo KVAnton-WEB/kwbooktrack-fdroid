@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +29,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ru.antonkw.kwbooktrack.R
+import ru.antonkw.kwbooktrack.data.progress.SeriesProgress
 import ru.antonkw.kwbooktrack.ui.common.formatDuration
 import ru.antonkw.kwbooktrack.ui.movies.SeriesEpisodeUi
 import ru.antonkw.kwbooktrack.ui.movies.SeriesProgressUi
@@ -68,6 +71,21 @@ fun SeriesSeasonsSection(
                 ),
                 style = MaterialTheme.typography.titleMedium,
             )
+            if (progress.episodesCount > 0) {
+                Text(
+                    text = stringResource(
+                        R.string.series_progress_format,
+                        progress.watchedCount,
+                        progress.episodesCount,
+                        SeriesProgress.percent(progress.watchedCount, progress.episodesCount),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                LinearProgressIndicator(
+                    progress = { progress.watchedCount.toFloat() / progress.episodesCount },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             val currentSeason = progress.currentSeason
             val currentEpisode = progress.currentEpisode
             if (currentSeason != null && currentEpisode != null) {
@@ -97,7 +115,7 @@ fun SeriesSeasonsSection(
                     },
                 )
             }
-            if (progress.watchedCount > 0) {
+            if (progress.markedCount > 0) {
                 TextButton(onClick = onClearProgress) {
                     Text(stringResource(R.string.series_action_reset_progress))
                 }
@@ -118,7 +136,9 @@ private fun SeasonRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggle),
+                .heightIn(min = 56.dp)
+                .clickable(onClick = onToggle)
+                .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -155,6 +175,7 @@ private fun EpisodeRow(
         },
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick),
     ) {
         Row(

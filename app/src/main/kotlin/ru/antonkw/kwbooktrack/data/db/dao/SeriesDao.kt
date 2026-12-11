@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesProgressRow
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
 
 /**
@@ -41,6 +42,31 @@ interface SeriesDao {
 
     @Query("SELECT * FROM series_episode_watches ORDER BY watched_at")
     fun observeAllWatches(): Flow<List<EpisodeWatchEntity>>
+
+    /**
+     * Прогресс каждого сериала: сколько эпизодов, сколько отмечено и есть
+     * ли дата просмотра.
+     *
+     * Дата просмотра — и в `movies.watched_at`, и в `media_dates`: у сериала
+     * она может быть перенесена в дополнительные даты при повторном
+     * просмотре.
+     */
+    @Query(
+        """
+        SELECT
+            m.id AS seriesId,
+            (SELECT COUNT(*) FROM series_episodes e WHERE e.series_id = m.id) AS total,
+            (SELECT COUNT(*) FROM series_episode_watches w WHERE w.series_id = m.id) AS marked,
+            CASE WHEN m.watched_at IS NOT NULL
+                  OR EXISTS (
+                      SELECT 1 FROM media_dates d
+                      WHERE d.media_id = m.id AND d.media_type = 'SERIALS'
+                  )
+                 THEN 1 ELSE 0 END AS hasDate
+        FROM movies m WHERE m.kind = 'SERIES'
+        """,
+    )
+    fun observeProgressRows(): Flow<List<SeriesProgressRow>>
 
     @Query("SELECT * FROM series_seasons")
     suspend fun getSeasons(): List<SeriesSeasonEntity>

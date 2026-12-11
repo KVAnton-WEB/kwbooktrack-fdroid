@@ -448,6 +448,7 @@
     <string name="series_action_reset_progress">Reset progress</string>
     <string name="series_detail_title">Series</string>
     <string name="series_list_progress">S%1$dE%2$d · %3$d/%4$d</string>
+    <string name="series_progress_format">%1$d / %2$d eps · %3$d%%</string>
     <string name="series_field_season_number">Season number</string>
     <string name="series_field_season_title">Season title</string>
     <string name="series_field_episode_number">Episode number</string>
@@ -483,6 +484,6 @@
     <string name="calendar_mode_episodes">Episodes</string>
     <string name="about_total_movies">Total movies: %1$d</string>
     <string name="about_total_series">Total series: %1$d</string>
-    <string name="about_watched_episodes">Episodes watched: %1$d</string>
+    <string name="about_watched_episodes">Episodes watched: %1$d of %2$d (%3$d%%)</string>
     <string name="export_collection_label">Collection for Tellico export</string>
 </resources>

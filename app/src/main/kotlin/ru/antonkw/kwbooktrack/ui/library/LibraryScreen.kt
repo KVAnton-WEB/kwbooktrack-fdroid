@@ -63,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -73,6 +74,7 @@ import coil.compose.AsyncImage
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import ru.antonkw.kwbooktrack.R
+import ru.antonkw.kwbooktrack.data.progress.SeriesProgress
 import ru.antonkw.kwbooktrack.data.text.Isbn
 import ru.antonkw.kwbooktrack.data.time.toDayDate
 import ru.antonkw.kwbooktrack.ui.common.CoverImage
@@ -795,16 +797,7 @@ private fun SeriesListCard(item: LibraryItem.Series, onClick: () -> Unit) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val meta = seriesProgressText(item)
-                if (meta != null) {
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                SeriesMeta(item)
                 SeriesProgressBar(item)
             }
         }
@@ -844,19 +837,40 @@ private fun SeriesCoverCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val meta = seriesProgressText(item)
-                if (meta != null) {
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                SeriesMeta(item)
             }
             SeriesProgressBar(item)
         }
+    }
+}
+
+/** «N сезонов · M эпизодов» — всегда; ниже прогресс, если он есть. */
+@Composable
+private fun SeriesMeta(item: LibraryItem.Series) {
+    Text(
+        text = pluralStringResource(
+            R.plurals.series_seasons_count,
+            item.seasonsCount,
+            item.seasonsCount,
+        ) + " · " + pluralStringResource(
+            R.plurals.series_episodes_count,
+            item.totalEpisodes,
+            item.totalEpisodes,
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    val progress = seriesProgressText(item)
+    if (progress != null) {
+        Text(
+            text = progress,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -883,7 +897,7 @@ private fun SeriesProgressBar(item: LibraryItem.Series) {
         Spacer(modifier = Modifier.height(6.dp))
         return
     }
-    val percent = item.watchedEpisodes * 100 / item.totalEpisodes
+    val percent = SeriesProgress.percent(item.watchedEpisodes, item.totalEpisodes)
     if (percent > 0) {
         LinearProgressIndicator(
             progress = { percent / 100f },
