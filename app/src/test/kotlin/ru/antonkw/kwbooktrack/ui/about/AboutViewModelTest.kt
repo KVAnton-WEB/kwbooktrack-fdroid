@@ -17,9 +17,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import ru.antonkw.kwbooktrack.data.NoOpCoverStorage
 import ru.antonkw.kwbooktrack.data.TestDb
+import ru.antonkw.kwbooktrack.data.TestViewModels
 import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
 import ru.antonkw.kwbooktrack.data.db.entity.BookEntity
 import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
+import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
+import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
 import ru.antonkw.kwbooktrack.data.exporter.AppVersionProvider
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
@@ -59,6 +65,7 @@ class AboutViewModelTest {
 
     @After
     fun tearDown() {
+        TestViewModels.cancelAll(dispatcher.scheduler)
         db.close()
         Dispatchers.resetMain()
     }
@@ -104,6 +111,51 @@ class AboutViewModelTest {
 
         assertThat(info.totalBooks).isEqualTo(1)
         assertThat(info.finishedBooks).isEqualTo(1)
+    }
+
+    @Test
+    fun episodesUseEffectiveProgressRule() = runTest(dispatcher) {
+        // Сериал с датой просмотра и без отметок — просмотрен целиком;
+        // сериал с отметкой — считается по отметкам.
+        val dated = movieRepository.insert(
+            MovieEntity(
+                title = "Смотрен",
+                kind = MediaKind.SERIES,
+                watchedAt = 1000L,
+                createdAt = 0L,
+                updatedAt = 0L,
+            ),
+        )
+        insertEpisodes(dated, count = 2)
+        val started = movieRepository.insert(
+            MovieEntity(title = "Начат", kind = MediaKind.SERIES, createdAt = 0L, updatedAt = 0L),
+        )
+        insertEpisodes(started, count = 2)
+        db.seriesDao().insertWatchesIgnoring(
+            listOf(EpisodeWatchEntity(started, 1, 1, 1000L)),
+        )
+        val vm = AboutViewModel(
+            bookRepository,
+            movieRepository,
+            SeriesRepository(db.seriesDao(), db),
+            MediaTypeStore(),
+            versionProvider,
+            settingsStore,
+        ).also { TestViewModels.track(it) }
+
+        val info = vm.info.first { it.totalEpisodes == 4 }
+
+        assertThat(info.watchedEpisodes).isEqualTo(3)
+        assertThat(info.totalEpisodes).isEqualTo(4)
+    }
+
+    private suspend fun insertEpisodes(seriesId: Long, count: Int) {
+        val seasonId = db.seriesDao()
+            .insertSeasons(listOf(SeriesSeasonEntity(seriesId = seriesId, number = 1)))
+            .single()
+        db.seriesDao().insertEpisodes(
+            (1..count).map { SeriesEpisodeEntity(seasonId = seasonId, seriesId = seriesId, number = it) },
+        )
     }
 
     private fun sampleBook(status: BookStatus) = BookEntity(
