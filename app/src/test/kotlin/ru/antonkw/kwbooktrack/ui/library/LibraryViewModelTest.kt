@@ -25,6 +25,7 @@ import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.media.MediaTypeStore
+import ru.antonkw.kwbooktrack.data.media.LibrarySort
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
@@ -95,12 +96,13 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun toggleLayoutFlipsIsGrid() = runTest(dispatcher) {
+    fun setLayoutSwitchesIsGrid() = runTest(dispatcher) {
         val viewModel = viewModel()
-        val before = viewModel.currentLayout.value
-        viewModel.toggleLayout()
-        assertThat(before).isFalse()
+        assertThat(viewModel.currentLayout.value).isFalse()
+        viewModel.setLayout(true)
         assertThat(viewModel.currentLayout.value).isTrue()
+        viewModel.setLayout(false)
+        assertThat(viewModel.currentLayout.value).isFalse()
     }
 
     @Test
@@ -110,31 +112,29 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun toggleLayoutUsesLayoutOfNewMediaTypeBeforeCollectorRuns() = runTest(dispatcher) {
+    fun setLayoutWritesToTheNewMediaType() = runTest(dispatcher) {
         val viewModel = viewModel()
-        viewModel.toggleLayout() // книги — плитка
-        assertThat(viewModel.currentLayout.value).isTrue()
+        viewModel.setLayout(true) // книги — сетка
 
-        // Тип сменился, коллектор раскладки ещё не отработал: флип должен
-        // считаться от сохранённой раскладки фильмов, а не от книжной.
+        // Тип сменился: раскладка пишется в настройки нового типа, а не
+        // прежнего.
         viewModel.setMediaType(MediaType.MOVIES)
-        viewModel.toggleLayout()
+        viewModel.setLayout(false)
 
-        assertThat(viewModel.currentLayout.value).isTrue()
-        assertThat(settings.gridLayout(MediaType.MOVIES)).isTrue()
+        assertThat(settings.gridLayout(MediaType.MOVIES)).isFalse()
         assertThat(settings.gridLayout(MediaType.BOOKS)).isTrue()
     }
 
     @Test
     fun layoutIsRememberedSeparatelyPerMediaType() = runTest(dispatcher) {
         val viewModel = viewModel()
-        viewModel.toggleLayout()
+        viewModel.setLayout(true)
         assertThat(viewModel.currentLayout.value).isTrue()
 
         viewModel.setMediaType(MediaType.MOVIES)
         advanceUntilIdle()
         assertThat(viewModel.currentLayout.value).isFalse()
-        viewModel.toggleLayout()
+        viewModel.setLayout(true)
 
         viewModel.setMediaType(MediaType.SERIALS)
         advanceUntilIdle()
@@ -353,6 +353,69 @@ class LibraryViewModelTest {
         assertThat(loaded.titles()).containsExactly("Одолжена в марте")
     }
 
+    @Test
+    fun sortByTitleOrdersAlphabetically() = runTest(dispatcher) {
+        repository.insert(purchased("Яблоко", LocalDate.of(2026, 1, 1)))
+        repository.insert(purchased("Абрикос", LocalDate.of(2026, 1, 2)))
+        val viewModel = viewModel()
+
+        viewModel.setSort(LibrarySort.TITLE)
+        val loaded = viewModel.uiState.first { it is LibraryUiState.Loaded } as LibraryUiState.Loaded
+
+        assertThat(loaded.titles()).containsExactly("Абрикос", "Яблоко").inOrder()
+    }
+
+    @Test
+    fun sortDirectionFlipsOrder() = runTest(dispatcher) {
+        repository.insert(purchased("Абрикос", LocalDate.of(2026, 1, 1)))
+        repository.insert(purchased("Яблоко", LocalDate.of(2026, 1, 2)))
+        val viewModel = viewModel()
+
+        viewModel.setSort(LibrarySort.TITLE)
+        viewModel.setDescending(true)
+        val loaded = viewModel.uiState.first { it is LibraryUiState.Loaded } as LibraryUiState.Loaded
+
+        assertThat(loaded.titles()).containsExactly("Яблоко", "Абрикос").inOrder()
+    }
+
+    @Test
+    fun sortByReadDatePutsNewestFirst() = runTest(dispatcher) {
+        repository.insert(read("Прочитана давно", LocalDate.of(2025, 1, 1)))
+        repository.insert(read("Прочитана недавно", LocalDate.of(2026, 5, 1)))
+        val viewModel = viewModel()
+
+        viewModel.setSort(LibrarySort.DATE)
+        val loaded = viewModel.uiState.first { it is LibraryUiState.Loaded } as LibraryUiState.Loaded
+
+        assertThat(loaded.titles()).containsExactly("Прочитана недавно", "Прочитана давно").inOrder()
+    }
+
+    @Test
+    fun sortIsRememberedPerMediaType() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.setSort(LibrarySort.TITLE)
+
+        viewModel.setMediaType(MediaType.MOVIES)
+        advanceUntilIdle()
+        // У фильмов свой порядок: по умолчанию по дате изменения.
+        assertThat(viewModel.currentOrder.value.sort).isEqualTo(LibrarySort.RECENT)
+
+        viewModel.setMediaType(MediaType.BOOKS)
+        advanceUntilIdle()
+        assertThat(viewModel.currentOrder.value.sort).isEqualTo(LibrarySort.TITLE)
+    }
+
+    @Test
+    fun sortIsKeptAfterRestart() = runTest(dispatcher) {
+        val viewModel = viewModel()
+        viewModel.setSort(LibrarySort.TITLE)
+        viewModel.setDescending(true)
+
+        val restarted = viewModel()
+        assertThat(restarted.currentOrder.value.sort).isEqualTo(LibrarySort.TITLE)
+        assertThat(restarted.currentOrder.value.descending).isTrue()
+    }
+
     /** Названия записей списка — книги и фильмы вместе. */
     private fun LibraryUiState.Loaded.titles(): List<String> = items.map {
         when (it) {
@@ -368,6 +431,16 @@ class LibraryViewModelTest {
         createdAt = 0L,
         updatedAt = 0L,
         purchaseDate = date.toDayMs(),
+    )
+
+    /** Прочитанная книга: у неё есть дата прочтения. */
+    private fun read(title: String, date: LocalDate) = BookEntity(
+        title = title,
+        author = "Author",
+        createdAt = 0L,
+        updatedAt = 0L,
+        status = BookStatus.FINISHED,
+        finishedAt = date.toDayMs(),
     )
 
     private fun watched(title: String, date: LocalDate?) = MovieEntity(

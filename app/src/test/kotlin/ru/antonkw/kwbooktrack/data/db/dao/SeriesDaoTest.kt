@@ -12,6 +12,10 @@ import org.robolectric.RobolectricTestRunner
 import ru.antonkw.kwbooktrack.data.TestDb
 import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
 import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
+import ru.antonkw.kwbooktrack.data.db.entity.MediaDateEntity
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
+import ru.antonkw.kwbooktrack.data.db.entity.MediaType
+import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
 
@@ -140,5 +144,87 @@ class SeriesDaoTest {
         )
         assertThat(dao.countWatchedEpisodes()).isEqualTo(2)
         assertThat(dao.observeWatchedEpisodesCount().first()).isEqualTo(2)
+    }
+
+    @Test
+    fun progressRowsCountEpisodesMarksAndWatchDate() = runTest {
+        // Сериал с датой просмотра и без отметок: 2 эпизода, дата есть.
+        val dated = db.movieDao().insert(
+            MovieEntity(
+                title = "Смотрен",
+                kind = MediaKind.SERIES,
+                watchedAt = 1000L,
+                createdAt = 0L,
+                updatedAt = 0L,
+            ),
+        )
+        val datedSeason = dao.insertSeasons(listOf(SeriesSeasonEntity(seriesId = dated, number = 1))).single()
+        dao.insertEpisodes(
+            listOf(
+                SeriesEpisodeEntity(seasonId = datedSeason, seriesId = dated, number = 1),
+                SeriesEpisodeEntity(seasonId = datedSeason, seriesId = dated, number = 2),
+            ),
+        )
+        // Сериал с отметкой эпизода и без даты.
+        val marked = db.movieDao().insert(
+            MovieEntity(title = "Начат", kind = MediaKind.SERIES, createdAt = 0L, updatedAt = 0L),
+        )
+        val markedSeason = dao.insertSeasons(listOf(SeriesSeasonEntity(seriesId = marked, number = 1))).single()
+        dao.insertEpisodes(
+            listOf(SeriesEpisodeEntity(seasonId = markedSeason, seriesId = marked, number = 1)),
+        )
+        dao.insertWatchesIgnoring(
+            listOf(EpisodeWatchEntity(marked, 1, 1, 1000L)),
+        )
+
+        val rows = dao.observeProgressRows(MediaKind.SERIES, MediaType.SERIALS).first().associateBy { it.seriesId }
+
+        assertThat(rows[dated]!!.total).isEqualTo(2)
+        assertThat(rows[dated]!!.marked).isEqualTo(0)
+        assertThat(rows[dated]!!.hasDate).isEqualTo(1)
+        assertThat(rows[marked]!!.total).isEqualTo(1)
+        assertThat(rows[marked]!!.marked).isEqualTo(1)
+        assertThat(rows[marked]!!.hasDate).isEqualTo(0)
+    }
+
+    @Test
+    fun progressRowsTreatExtraWatchDateAsWatchDate() = runTest {
+        // Дата просмотра бывает перенесена в дополнительные даты — это та же
+        // дата, и сериал считается просмотренным.
+        val id = db.movieDao().insert(
+            MovieEntity(title = "Смотрен", kind = MediaKind.SERIES, createdAt = 0L, updatedAt = 0L),
+        )
+        db.mediaDateDao().insert(
+            MediaDateEntity(mediaId = id, mediaType = MediaType.SERIALS, date = 1000L),
+        )
+        val season = dao.insertSeasons(listOf(SeriesSeasonEntity(seriesId = id, number = 1))).single()
+        dao.insertEpisodes(
+            listOf(SeriesEpisodeEntity(seasonId = season, seriesId = id, number = 1)),
+        )
+
+        val row = dao.observeProgressRows(MediaKind.SERIES, MediaType.SERIALS).first().single { it.seriesId == id }
+
+        assertThat(row.hasDate).isEqualTo(1)
+        assertThat(row.total).isEqualTo(1)
+        assertThat(row.marked).isEqualTo(0)
+    }
+
+    @Test
+    fun progressRowsIgnoreMarkWithoutEpisode() = runTest {
+        // Отметка эпизода, которого в наборе нет: прогрессом не считается.
+        val id = db.movieDao().insert(
+            MovieEntity(title = "Смотрен", kind = MediaKind.SERIES, createdAt = 0L, updatedAt = 0L),
+        )
+        val season = dao.insertSeasons(listOf(SeriesSeasonEntity(seriesId = id, number = 1))).single()
+        dao.insertEpisodes(listOf(SeriesEpisodeEntity(seasonId = season, seriesId = id, number = 1)))
+        dao.insertWatchesIgnoring(
+            listOf(EpisodeWatchEntity(seriesId = id, seasonNumber = 1, episodeNumber = 7, watchedAt = 1000L)),
+        )
+
+        val row = dao.observeProgressRows(MediaKind.SERIES, MediaType.SERIALS).first()
+            .single { it.seriesId == id }
+
+        assertThat(row.total).isEqualTo(1)
+        assertThat(row.marked).isEqualTo(0)
     }
 }

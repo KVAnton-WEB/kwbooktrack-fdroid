@@ -5,7 +5,10 @@ import kotlinx.coroutines.flow.Flow
 import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
 import ru.antonkw.kwbooktrack.data.db.dao.SeriesDao
 import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
+import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesProgressRow
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -48,6 +51,10 @@ class SeriesRepository @Inject constructor(
     fun observeAllWatches(): Flow<List<EpisodeWatchEntity>> = seriesDao.observeAllWatches()
 
     fun observeWatchedEpisodesCount(): Flow<Int> = seriesDao.observeWatchedEpisodesCount()
+
+    /** Прогресс каждого сериала — сводка «О приложении». */
+    fun observeProgressRows(): Flow<List<SeriesProgressRow>> =
+        seriesDao.observeProgressRows(MediaKind.SERIES, MediaType.SERIALS)
 
     /**
      * Перезаписывает сезоны и эпизоды сериала; прогресс не трогает.
@@ -140,6 +147,28 @@ class SeriesRepository @Inject constructor(
     /** Сбрасывает прогресс сериала: все отметки просмотра уходят. */
     suspend fun clearProgress(seriesId: Long) = database.withTransaction {
         seriesDao.deleteWatches(seriesId)
+    }
+
+    /** Снимает отметку просмотра одного эпизода — остальные остаются. */
+    suspend fun clearWatch(seriesId: Long, seasonNumber: Int, episodeNumber: Int) {
+        seriesDao.deleteWatch(seriesId, seasonNumber, episodeNumber)
+    }
+
+    /**
+     * Дата просмотра эпизода: правка прежней отметки или новая отметка.
+     */
+    suspend fun setWatchDate(
+        seriesId: Long,
+        seasonNumber: Int,
+        episodeNumber: Int,
+        watchedAt: Long,
+    ) = database.withTransaction {
+        val updated = seriesDao.updateWatchDate(seriesId, seasonNumber, episodeNumber, watchedAt)
+        if (updated == 0) {
+            seriesDao.insertWatchesIgnoring(
+                listOf(EpisodeWatchEntity(seriesId, seasonNumber, episodeNumber, watchedAt)),
+            )
+        }
     }
 
     /** Удаляет сериал из базы: сезоны, эпизоды и отметки просмотра. */

@@ -9,6 +9,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
+import ru.antonkw.kwbooktrack.data.media.LibrarySort
 
 /** Настройки темы и языка: сохраняются и применяются к ресурсам. */
 @RunWith(RobolectricTestRunner::class)
@@ -49,6 +50,29 @@ class SettingsStoreTest {
         assertThat(store.gridLayout(MediaType.BOOKS)).isTrue()
         assertThat(store.gridLayout(MediaType.MOVIES)).isFalse()
         assertThat(store.gridLayout(MediaType.SERIALS)).isFalse()
+    }
+
+    @Test
+    fun sortIsKeptPerMediaType() {
+        val store = SettingsStore(context)
+        store.setSort(MediaType.BOOKS, LibrarySort.TITLE)
+
+        assertThat(store.sort(MediaType.BOOKS)).isEqualTo(LibrarySort.TITLE)
+        assertThat(store.sort(MediaType.MOVIES)).isEqualTo(LibrarySort.RECENT)
+        // У сериалов по умолчанию порядок по дате просмотра.
+        assertThat(store.sort(MediaType.SERIALS)).isEqualTo(LibrarySort.DATE)
+    }
+
+    @Test
+    fun sortDirectionIsKeptPerSort() {
+        val store = SettingsStore(context)
+        // По алфавиту — вперёд, по дате — назад.
+        assertThat(store.sortDescending(MediaType.BOOKS, LibrarySort.TITLE)).isFalse()
+        assertThat(store.sortDescending(MediaType.BOOKS, LibrarySort.DATE)).isTrue()
+
+        store.setSortDescending(MediaType.BOOKS, LibrarySort.TITLE, true)
+        assertThat(store.sortDescending(MediaType.BOOKS, LibrarySort.TITLE)).isTrue()
+        assertThat(store.sortDescending(MediaType.BOOKS, LibrarySort.DATE)).isTrue()
     }
 
     @Test

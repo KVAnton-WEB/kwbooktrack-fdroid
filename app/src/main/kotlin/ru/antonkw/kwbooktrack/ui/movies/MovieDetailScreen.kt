@@ -269,6 +269,8 @@ fun MovieDetailScreen(
                     progress = progress,
                     seasons = state.seasons,
                     onSetProgress = viewModel::setProgress,
+                    onUnwatch = viewModel::unwatchEpisode,
+                    onWatchDate = viewModel::setEpisodeWatchDate,
                     onClearProgress = viewModel::clearProgress,
                 )
             }

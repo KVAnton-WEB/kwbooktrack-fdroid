@@ -55,6 +55,7 @@ import ru.antonkw.kwbooktrack.data.exporter.AppVersionProvider
 import ru.antonkw.kwbooktrack.data.exporter.ExportCounts
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.media.MediaTypeStore
+import ru.antonkw.kwbooktrack.data.progress.SeriesProgress
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
@@ -101,6 +102,7 @@ data class AboutInfo(
     val totalMovies: Int,
     val totalSeries: Int,
     val watchedEpisodes: Int,
+    val totalEpisodes: Int,
 )
 
 /**
@@ -130,7 +132,7 @@ class AboutViewModel @Inject constructor(
     private val appVersionProvider: AppVersionProvider,
     private val settingsStore: SettingsStore,
 ) : ViewModel() {
-    private val _info = MutableStateFlow(AboutInfo(appVersionProvider.appVersion, 0, 0, 0, 0, 0))
+    private val _info = MutableStateFlow(AboutInfo(appVersionProvider.appVersion, 0, 0, 0, 0, 0, 0))
     val info: StateFlow<AboutInfo> = _info.asStateFlow()
 
     /**
@@ -167,8 +169,14 @@ class AboutViewModel @Inject constructor(
                 bookRepository.observeCounts(),
                 movieRepository.observeCount(),
                 movieRepository.observeCount(MediaKind.SERIES),
-                seriesRepository.observeWatchedEpisodesCount(),
-            ) { books, movies, series, watchedEpisodes ->
+                seriesRepository.observeProgressRows(),
+            ) { books, movies, series, progressRows ->
+                // Просмотрено — по правилу SeriesProgress: дата просмотра
+                // без отметок значит «просмотрен целиком».
+                val totalEpisodes = progressRows.sumOf { it.total }
+                val watchedEpisodes = progressRows.sumOf {
+                    SeriesProgress.watchedEpisodes(it.total, it.marked, it.hasDate != 0)
+                }
                 AboutInfo(
                     appVersionProvider.appVersion,
                     books.total,
@@ -176,6 +184,7 @@ class AboutViewModel @Inject constructor(
                     movies,
                     series,
                     watchedEpisodes,
+                    totalEpisodes,
                 )
             }.collect { _info.value = it }
         }
@@ -286,7 +295,18 @@ fun AboutScreen(
                     Text(stringResource(R.string.about_total_books, info.totalBooks), style = MaterialTheme.typography.bodyLarge)
                     Text(stringResource(R.string.about_total_movies, info.totalMovies), style = MaterialTheme.typography.bodyLarge)
                     Text(stringResource(R.string.about_total_series, info.totalSeries), style = MaterialTheme.typography.bodyLarge)
-                    Text(stringResource(R.string.about_watched_episodes, info.watchedEpisodes), style = MaterialTheme.typography.bodyLarge)
+                    // Эпизодов нет — «0 из 0» только шумит.
+                    if (info.totalEpisodes > 0) {
+                        Text(
+                            stringResource(
+                                R.string.about_watched_episodes,
+                                info.watchedEpisodes,
+                                info.totalEpisodes,
+                                SeriesProgress.percent(info.watchedEpisodes, info.totalEpisodes),
+                            ),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
                     val percent = if (info.totalBooks > 0) (info.finishedBooks * 100 / info.totalBooks) else 0
                     Text(
                         stringResource(R.string.about_finished_books, info.finishedBooks, info.totalBooks, percent),

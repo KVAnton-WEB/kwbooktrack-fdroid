@@ -98,6 +98,22 @@
     <string name="empty_no_matches">Нет книг, подходящих под фильтр</string>
     <string name="label_period">Период</string>
     <string name="label_type">Тип</string>
+    <string name="cd_view_and_sort">Вид и сортировка</string>
+    <string name="library_order_title">Вид и сортировка</string>
+    <string name="library_order_view">Вид</string>
+    <string name="library_order_sort">Порядок</string>
+    <string name="library_order_descending">По убыванию</string>
+    <string name="sort_recent">По дате изменения</string>
+    <string name="sort_title">По алфавиту</string>
+    <string name="sort_author">По писателю</string>
+    <string name="sort_director">По режиссёру</string>
+    <string name="sort_read_date">По дате прочтения</string>
+    <string name="sort_watch_date">По дате просмотра</string>
+    <string name="sort_pages">По числу страниц</string>
+    <string name="sort_duration">По длительности</string>
+    <string name="sort_rating">По оценке</string>
+    <string name="sort_added">По дате добавления</string>
+    <string name="sort_year">По году</string>
     <string name="matches_count">Количество совпадений: %1$d</string>
     <string name="scan_prompt">Наведите камеру на штрихкод книги</string>
 
@@ -452,9 +468,17 @@
     <string name="series_season_fallback">Сезон %1$d</string>
     <string name="series_episode_stopped_here">здесь остановился</string>
     <string name="series_episode_watched">Просмотрено</string>
+    <string name="series_episode_watched_on">Просмотрено %1$s</string>
+    <string name="series_episode_menu_date">Изменить дату просмотра</string>
+    <string name="series_episode_menu_unwatch">Отменить просмотр</string>
+    <string name="series_episode_menu_watch">Отметить просмотренным</string>
+    <string name="series_episode_unwatch_title">Отменить просмотр?</string>
+    <string name="series_episode_unwatch_message">Отметка просмотра эпизода будет снята.</string>
+    <string name="series_episode_unwatch_action">Отменить просмотр</string>
     <string name="series_action_reset_progress">Сбросить прогресс</string>
     <string name="series_detail_title">Сериал</string>
     <string name="series_list_progress">S%1$dE%2$d · %3$d/%4$d</string>
+    <string name="series_progress_format">%1$d / %2$d эпиз. · %3$d%%</string>
     <string name="series_field_season_number">Номер сезона</string>
     <string name="series_field_season_title">Название сезона</string>
     <string name="series_field_episode_number">Номер эпизода</string>
@@ -490,6 +514,6 @@
     <string name="calendar_mode_episodes">Эпизоды</string>
     <string name="about_total_movies">Всего фильмов: %1$d</string>
     <string name="about_total_series">Всего сериалов: %1$d</string>
-    <string name="about_watched_episodes">Просмотрено эпизодов: %1$d</string>
+    <string name="about_watched_episodes">Просмотрено эпизодов: %1$d из %2$d (%3$d%%)</string>
     <string name="export_collection_label">Коллекция для экспорта в Tellico</string>
 </resources>
