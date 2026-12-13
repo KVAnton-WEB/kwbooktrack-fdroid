@@ -7,6 +7,8 @@ import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
+import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
+import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesProgressRow
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
@@ -47,6 +49,10 @@ interface SeriesDao {
      * Прогресс каждого сериала: сколько эпизодов, сколько отмечено и есть
      * ли дата просмотра.
      *
+     * Отметка без строки эпизода прогрессом не считается: эпизод мог быть
+     * убран из набора, а отметка осталась — и «просмотрено» не может быть
+     * больше, чем эпизодов всего.
+     *
      * Дата просмотра — и в `movies.watched_at`, и в `media_dates`: у сериала
      * она может быть перенесена в дополнительные даты при повторном
      * просмотре.
@@ -56,17 +62,20 @@ interface SeriesDao {
         SELECT
             m.id AS seriesId,
             (SELECT COUNT(*) FROM series_episodes e WHERE e.series_id = m.id) AS total,
-            (SELECT COUNT(*) FROM series_episode_watches w WHERE w.series_id = m.id) AS marked,
+            (SELECT COUNT(*) FROM series_episode_watches w
+               JOIN series_seasons s ON s.series_id = w.series_id AND s.number = w.season_number
+               JOIN series_episodes e ON e.season_id = s.id AND e.number = w.episode_number
+              WHERE w.series_id = m.id) AS marked,
             CASE WHEN m.watched_at IS NOT NULL
                   OR EXISTS (
                       SELECT 1 FROM media_dates d
-                      WHERE d.media_id = m.id AND d.media_type = 'SERIALS'
+                      WHERE d.media_id = m.id AND d.media_type = :mediaType
                   )
                  THEN 1 ELSE 0 END AS hasDate
-        FROM movies m WHERE m.kind = 'SERIES'
+        FROM movies m WHERE m.kind = :kind
         """,
     )
-    fun observeProgressRows(): Flow<List<SeriesProgressRow>>
+    fun observeProgressRows(kind: MediaKind, mediaType: MediaType): Flow<List<SeriesProgressRow>>
 
     @Query("SELECT * FROM series_seasons")
     suspend fun getSeasons(): List<SeriesSeasonEntity>
@@ -134,6 +143,18 @@ interface SeriesDao {
             "AND season_number = :seasonNumber AND episode_number = :episodeNumber",
     )
     suspend fun deleteWatch(seriesId: Long, seasonNumber: Int, episodeNumber: Int): Int
+
+    /** Новая дата просмотра эпизода — прежняя отметка остаётся. */
+    @Query(
+        "UPDATE series_episode_watches SET watched_at = :watchedAt WHERE series_id = :seriesId " +
+            "AND season_number = :seasonNumber AND episode_number = :episodeNumber",
+    )
+    suspend fun updateWatchDate(
+        seriesId: Long,
+        seasonNumber: Int,
+        episodeNumber: Int,
+        watchedAt: Long,
+    ): Int
 
     /**
      * Отметки просмотра: повторная отметка той же пары не создаёт дубль и не

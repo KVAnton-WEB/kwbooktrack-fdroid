@@ -292,15 +292,18 @@ fun AboutScreen(
                     Text(stringResource(R.string.about_total_books, info.totalBooks), style = MaterialTheme.typography.bodyLarge)
                     Text(stringResource(R.string.about_total_movies, info.totalMovies), style = MaterialTheme.typography.bodyLarge)
                     Text(stringResource(R.string.about_total_series, info.totalSeries), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(
-                            R.string.about_watched_episodes,
-                            info.watchedEpisodes,
-                            info.totalEpisodes,
-                            SeriesProgress.percent(info.watchedEpisodes, info.totalEpisodes),
-                        ),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
+                    // Эпизодов нет — «0 из 0» только шумит.
+                    if (info.totalEpisodes > 0) {
+                        Text(
+                            stringResource(
+                                R.string.about_watched_episodes,
+                                info.watchedEpisodes,
+                                info.totalEpisodes,
+                                SeriesProgress.percent(info.watchedEpisodes, info.totalEpisodes),
+                            ),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
                     val percent = if (info.totalBooks > 0) (info.finishedBooks * 100 / info.totalBooks) else 0
                     Text(
                         stringResource(R.string.about_finished_books, info.finishedBooks, info.totalBooks, percent),

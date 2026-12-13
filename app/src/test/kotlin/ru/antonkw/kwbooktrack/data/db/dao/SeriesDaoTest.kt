@@ -177,7 +177,7 @@ class SeriesDaoTest {
             listOf(EpisodeWatchEntity(marked, 1, 1, 1000L)),
         )
 
-        val rows = dao.observeProgressRows().first().associateBy { it.seriesId }
+        val rows = dao.observeProgressRows(MediaKind.SERIES, MediaType.SERIALS).first().associateBy { it.seriesId }
 
         assertThat(rows[dated]!!.total).isEqualTo(2)
         assertThat(rows[dated]!!.marked).isEqualTo(0)
@@ -202,9 +202,28 @@ class SeriesDaoTest {
             listOf(SeriesEpisodeEntity(seasonId = season, seriesId = id, number = 1)),
         )
 
-        val row = dao.observeProgressRows().first().single { it.seriesId == id }
+        val row = dao.observeProgressRows(MediaKind.SERIES, MediaType.SERIALS).first().single { it.seriesId == id }
 
         assertThat(row.hasDate).isEqualTo(1)
+        assertThat(row.total).isEqualTo(1)
+        assertThat(row.marked).isEqualTo(0)
+    }
+
+    @Test
+    fun progressRowsIgnoreMarkWithoutEpisode() = runTest {
+        // Отметка эпизода, которого в наборе нет: прогрессом не считается.
+        val id = db.movieDao().insert(
+            MovieEntity(title = "Смотрен", kind = MediaKind.SERIES, createdAt = 0L, updatedAt = 0L),
+        )
+        val season = dao.insertSeasons(listOf(SeriesSeasonEntity(seriesId = id, number = 1))).single()
+        dao.insertEpisodes(listOf(SeriesEpisodeEntity(seasonId = season, seriesId = id, number = 1)))
+        dao.insertWatchesIgnoring(
+            listOf(EpisodeWatchEntity(seriesId = id, seasonNumber = 1, episodeNumber = 7, watchedAt = 1000L)),
+        )
+
+        val row = dao.observeProgressRows(MediaKind.SERIES, MediaType.SERIALS).first()
+            .single { it.seriesId == id }
+
         assertThat(row.total).isEqualTo(1)
         assertThat(row.marked).isEqualTo(0)
     }

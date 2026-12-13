@@ -132,6 +132,40 @@ class SeriesDetailViewModelTest {
     }
 
     @Test
+    fun unwatchEpisodeRemovesOnlyThatEpisode() = runTest(dispatcher) {
+        val id = savedSeries()
+        seriesRepository.setProgress(id, 1, 2, 1000L)
+        val vm = viewModel(id)
+        vm.state.first { it.seasons.isNotEmpty() }
+
+        vm.unwatchEpisode(1, 1)
+        advanceUntilIdle()
+
+        val state = vm.state.first { it.seasons.first().episodes[0].watched.not() }
+        val episodes = state.seasons.first().episodes
+        assertThat(episodes[0].watched).isFalse()
+        // Остальные просмотренные остаются просмотренными.
+        assertThat(episodes[1].watched).isTrue()
+        assertThat(state.seriesProgress!!.watchedCount).isEqualTo(1)
+    }
+
+    @Test
+    fun episodeWatchDateIsEditable() = runTest(dispatcher) {
+        val id = savedSeries()
+        seriesRepository.setProgress(id, 1, 2, 1000L)
+        val vm = viewModel(id)
+        vm.state.first { it.seasons.isNotEmpty() }
+
+        vm.setEpisodeWatchDate(1, 2, 5000L)
+        advanceUntilIdle()
+
+        val episodes = vm.state.first { it.seasons.first().episodes[1].watchedAt == 5000L }
+            .seasons.first().episodes
+        assertThat(episodes[1].watchedAt).isEqualTo(5000L)
+        assertThat(episodes[0].watchedAt).isEqualTo(1000L)
+    }
+
+    @Test
     fun seriesWithoutEpisodesShowsZero() = runTest(dispatcher) {
         val id = movies.insert(
             MovieEntity(title = "Тьма", kind = MediaKind.SERIES, createdAt = 1L, updatedAt = 1L),

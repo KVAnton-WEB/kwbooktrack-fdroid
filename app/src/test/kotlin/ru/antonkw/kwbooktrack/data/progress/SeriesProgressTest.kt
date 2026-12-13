@@ -57,4 +57,23 @@ class SeriesProgressTest {
     fun percentRoundsDown() {
         assertThat(SeriesProgress.percent(12, 62)).isEqualTo(19)
     }
+
+    @Test
+    fun marksMoreThanEpisodesDoNotGiveMoreThanHundredPercent() {
+        // Отметка без строки эпизода осталась в базе: «просмотрено» не может
+        // быть больше, чем эпизодов.
+        assertThat(SeriesProgress.watchedEpisodes(2, markedEpisodes = 5, hasWatchDate = false))
+            .isEqualTo(2)
+        assertThat(SeriesProgress.percent(2, 2)).isEqualTo(100)
+        assertThat(SeriesProgress.state(2, markedEpisodes = 5, hasWatchDate = false))
+            .isEqualTo(State.WATCHED)
+    }
+
+    @Test
+    fun seriesWithoutEpisodesIsNotBeingWatched() {
+        assertThat(SeriesProgress.watchedEpisodes(0, markedEpisodes = 3, hasWatchDate = false))
+            .isEqualTo(0)
+        assertThat(SeriesProgress.state(0, markedEpisodes = 3, hasWatchDate = false))
+            .isEqualTo(State.UNWATCHED)
+    }
 }

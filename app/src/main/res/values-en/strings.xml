@@ -98,6 +98,22 @@
     <string name="empty_no_matches">No books match the current filter</string>
     <string name="label_period">Period</string>
     <string name="label_type">Type</string>
+    <string name="cd_view_and_sort">View and sorting</string>
+    <string name="library_order_title">View and sorting</string>
+    <string name="library_order_view">View</string>
+    <string name="library_order_sort">Order</string>
+    <string name="library_order_descending">Descending</string>
+    <string name="sort_recent">By change date</string>
+    <string name="sort_title">By title</string>
+    <string name="sort_author">By author</string>
+    <string name="sort_director">By director</string>
+    <string name="sort_read_date">By read date</string>
+    <string name="sort_watch_date">By watch date</string>
+    <string name="sort_pages">By page count</string>
+    <string name="sort_duration">By duration</string>
+    <string name="sort_rating">By rating</string>
+    <string name="sort_added">By date added</string>
+    <string name="sort_year">By year</string>
     <string name="matches_count">Matches: %1$d</string>
     <string name="scan_prompt">Point the camera at the book barcode</string>
 
@@ -445,6 +461,13 @@
     <string name="series_season_fallback">Season %1$d</string>
     <string name="series_episode_stopped_here">stopped here</string>
     <string name="series_episode_watched">Watched</string>
+    <string name="series_episode_watched_on">Watched %1$s</string>
+    <string name="series_episode_menu_date">Edit watch date</string>
+    <string name="series_episode_menu_unwatch">Unwatch episode</string>
+    <string name="series_episode_menu_watch">Mark as watched</string>
+    <string name="series_episode_unwatch_title">Unwatch episode?</string>
+    <string name="series_episode_unwatch_message">The episode will be marked as unwatched.</string>
+    <string name="series_episode_unwatch_action">Unwatch</string>
     <string name="series_action_reset_progress">Reset progress</string>
     <string name="series_detail_title">Series</string>
     <string name="series_list_progress">S%1$dE%2$d · %3$d/%4$d</string>

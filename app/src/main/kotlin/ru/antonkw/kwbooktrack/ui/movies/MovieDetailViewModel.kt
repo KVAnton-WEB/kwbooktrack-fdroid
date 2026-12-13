@@ -53,6 +53,8 @@ data class SeriesEpisodeUi(
     val durationMin: Int?,
     val watched: Boolean,
     val isCurrent: Boolean,
+    /** Дата просмотра эпизода — у непросмотренного пусто. */
+    val watchedAt: Long? = null,
 )
 
 /** Сезон сериала в состоянии карточки. */
@@ -133,11 +135,16 @@ class MovieDetailViewModel @Inject constructor(
         val isSeries = movie?.kind == MediaKind.SERIES
         // Отметки просмотра — по паре (сезон, эпизод).
         val watched = watches.map { it.seasonNumber to it.episodeNumber }.toSet()
+        // Отметка без строки эпизода прогрессом не считается.
+        val liveWatches = SeriesProgress.liveWatches(seasons, episodes, watches)
+        val marked = liveWatches.size
+        // Дата просмотра — по той же паре: её правят в контекстном меню.
+        val watchedAt = watches.associate { (it.seasonNumber to it.episodeNumber) to it.watchedAt }
         // Дата просмотра сериала: своей плюс дополнительные.
         val hasWatchDate = mediaDates(movie?.watchedAt, extraDates.map { it.date }).isNotEmpty()
         // «Текущий» — максимум по этой паре: отметка более раннего эпизода
         // не должна отматывать прогресс назад.
-        val current = watches.maxWithOrNull(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+        val current = liveWatches.maxWithOrNull(compareBy({ it.seasonNumber }, { it.episodeNumber }))
         val seasonsUi = if (!isSeries) {
             emptyList()
         } else {
@@ -156,6 +163,7 @@ class MovieDetailViewModel @Inject constructor(
                             isCurrent = current != null &&
                                 current.seasonNumber == season.number &&
                                 current.episodeNumber == episode.number,
+                            watchedAt = watchedAt[season.number to episode.number],
                         )
                     },
                     watchedCount = seasonEpisodes.count { (season.number to it.number) in watched },
@@ -176,10 +184,10 @@ class MovieDetailViewModel @Inject constructor(
                     episodesCount = episodes.size,
                     watchedCount = SeriesProgress.watchedEpisodes(
                         episodes.size,
-                        watched.size,
+                        marked,
                         hasWatchDate,
                     ),
-                    markedCount = watched.size,
+                    markedCount = marked,
                     currentSeason = current?.seasonNumber,
                     currentEpisode = current?.episodeNumber,
                 )
@@ -225,6 +233,26 @@ class MovieDetailViewModel @Inject constructor(
         if (kind != MediaKind.SERIES) return
         viewModelScope.launch {
             seriesRepository.clearProgress(movieId)
+        }
+    }
+
+    /**
+     * Снять отметку просмотра одного эпизода.
+     *
+     * Только этот эпизод: остальные просмотренные остаются просмотренными.
+     */
+    fun unwatchEpisode(seasonNumber: Int, episodeNumber: Int) {
+        if (kind != MediaKind.SERIES) return
+        viewModelScope.launch {
+            seriesRepository.clearWatch(movieId, seasonNumber, episodeNumber)
+        }
+    }
+
+    /** Дата просмотра эпизода — правка существующей отметки. */
+    fun setEpisodeWatchDate(seasonNumber: Int, episodeNumber: Int, date: Long) {
+        if (kind != MediaKind.SERIES) return
+        viewModelScope.launch {
+            seriesRepository.setWatchDate(movieId, seasonNumber, episodeNumber, date)
         }
     }
 

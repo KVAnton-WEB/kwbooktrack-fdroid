@@ -73,6 +73,7 @@ class AboutViewModelTest {
     @Test
     fun initialInfoUsesProviderVersionAndZeroCounters() = runTest(dispatcher) {
         val vm = AboutViewModel(bookRepository, movieRepository, SeriesRepository(db.seriesDao(), db), MediaTypeStore(), versionProvider, settingsStore)
+            .also { TestViewModels.track(it) }
         advanceUntilIdle()
         val info = vm.info.first { it.totalBooks == 0 }
         assertThat(info.version).isEqualTo("9.9.9-test")
@@ -83,6 +84,7 @@ class AboutViewModelTest {
     @Test
     fun countsAggregatesAcrossStatuses() = runTest(dispatcher) {
         val vm = AboutViewModel(bookRepository, movieRepository, SeriesRepository(db.seriesDao(), db), MediaTypeStore(), versionProvider, settingsStore)
+            .also { TestViewModels.track(it) }
         advanceUntilIdle()
 
         repeat(3) {
@@ -104,6 +106,7 @@ class AboutViewModelTest {
     @Test
     fun reactiveUpdateOnBookInsertion() = runTest(dispatcher) {
         val vm = AboutViewModel(bookRepository, movieRepository, SeriesRepository(db.seriesDao(), db), MediaTypeStore(), versionProvider, settingsStore)
+            .also { TestViewModels.track(it) }
         advanceUntilIdle()
 
         bookRepository.insert(sampleBook(status = BookStatus.FINISHED))
@@ -132,7 +135,14 @@ class AboutViewModelTest {
         )
         insertEpisodes(started, count = 2)
         db.seriesDao().insertWatchesIgnoring(
-            listOf(EpisodeWatchEntity(started, 1, 1, 1000L)),
+            listOf(
+                EpisodeWatchEntity(
+                    seriesId = started,
+                    seasonNumber = 1,
+                    episodeNumber = 1,
+                    watchedAt = 1000L,
+                ),
+            ),
         )
         val vm = AboutViewModel(
             bookRepository,
@@ -147,6 +157,36 @@ class AboutViewModelTest {
 
         assertThat(info.watchedEpisodes).isEqualTo(3)
         assertThat(info.totalEpisodes).isEqualTo(4)
+    }
+
+    @Test
+    fun episodesWithoutEpisodeRowAreNotCounted() = runTest(dispatcher) {
+        // Отметка эпизода, которого в наборе нет, прогрессом не считается:
+        // «просмотрено» не может быть больше, чем эпизодов.
+        val id = movieRepository.insert(
+            MovieEntity(title = "Смотрен", kind = MediaKind.SERIES, createdAt = 0L, updatedAt = 0L),
+        )
+        insertEpisodes(id, count = 2)
+        db.seriesDao().insertWatchesIgnoring(
+            listOf(
+                EpisodeWatchEntity(seriesId = id, seasonNumber = 1, episodeNumber = 1, watchedAt = 1000L),
+                EpisodeWatchEntity(seriesId = id, seasonNumber = 1, episodeNumber = 2, watchedAt = 1000L),
+                EpisodeWatchEntity(seriesId = id, seasonNumber = 1, episodeNumber = 7, watchedAt = 1000L),
+            ),
+        )
+        val vm = AboutViewModel(
+            bookRepository,
+            movieRepository,
+            SeriesRepository(db.seriesDao(), db),
+            MediaTypeStore(),
+            versionProvider,
+            settingsStore,
+        ).also { TestViewModels.track(it) }
+
+        val info = vm.info.first { it.totalEpisodes == 2 }
+
+        assertThat(info.watchedEpisodes).isEqualTo(2)
+        assertThat(info.totalEpisodes).isEqualTo(2)
     }
 
     private suspend fun insertEpisodes(seriesId: Long, count: Int) {

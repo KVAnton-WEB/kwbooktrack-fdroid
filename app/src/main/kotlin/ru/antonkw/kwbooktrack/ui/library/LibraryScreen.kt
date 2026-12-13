@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -30,12 +29,12 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.FilterAltOff
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -109,6 +108,7 @@ fun LibraryScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val query by viewModel.currentQuery.collectAsStateWithLifecycle()
     val isGrid by viewModel.currentLayout.collectAsStateWithLifecycle()
+    val order by viewModel.currentOrder.collectAsStateWithLifecycle()
     val mediaType by viewModel.currentMediaType.collectAsStateWithLifecycle()
     val bookFilter by viewModel.currentBookFilter.collectAsStateWithLifecycle()
     val movieFilter by viewModel.currentMovieFilter.collectAsStateWithLifecycle()
@@ -128,6 +128,8 @@ fun LibraryScreen(
     }
 
     var showDatePicker by remember { mutableStateOf(false) }
+    // Диалог «Вид и сортировка»: плитка или список и порядок записей.
+    var showOrderDialog by remember { mutableStateOf(false) }
 
     val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
         // ISBN приводится к 13 цифрам: по сохранённому номеру в базе найдётся
@@ -176,12 +178,11 @@ fun LibraryScreen(
                     IconButton(onClick = onOpenAbout) {
                         Icon(Icons.Filled.Info, contentDescription = stringResource(R.string.cd_about))
                     }
-                    IconButton(onClick = viewModel::toggleLayout) {
-                        if (isGrid) {
-                            Icon(Icons.AutoMirrored.Filled.ViewList, contentDescription = stringResource(R.string.action_list))
-                        } else {
-                            Icon(Icons.Filled.GridView, contentDescription = stringResource(R.string.action_grid))
-                        }
+                    IconButton(onClick = { showOrderDialog = true }) {
+                        Icon(
+                            Icons.Filled.Sort,
+                            contentDescription = stringResource(R.string.cd_view_and_sort),
+                        )
                     }
                 },
             )
@@ -443,6 +444,18 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+
+    if (showOrderDialog) {
+        LibraryOrderDialog(
+            mediaType = mediaType,
+            isGrid = isGrid,
+            order = order,
+            onLayoutChange = viewModel::setLayout,
+            onSortChange = viewModel::setSort,
+            onDirectionChange = viewModel::setDescending,
+            onDismiss = { showOrderDialog = false },
+        )
     }
 
     if (showDatePicker) {

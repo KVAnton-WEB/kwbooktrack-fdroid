@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
+import ru.antonkw.kwbooktrack.data.media.LibrarySort
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -53,6 +54,39 @@ class SettingsStore @Inject constructor(
         prefs.edit().putBoolean(gridKey(type), value).apply()
     }
 
+    /** Порядок списка — свой у книг, фильмов и сериалов. */
+    fun sort(type: MediaType): LibrarySort =
+        prefs.getString(sortKey(type), null)
+            ?.let { name -> LibrarySort.entries.firstOrNull { it.name == name } }
+            ?: defaultSort(type)
+
+    fun setSort(type: MediaType, value: LibrarySort) {
+        prefs.edit().putString(sortKey(type), value.name).apply()
+    }
+
+    /**
+     * Направление сортировки — своё для каждой пары (тип носителя, вид
+     * сортировки): выбранное для «по алфавиту» не значит выбранное для
+     * «по дате».
+     */
+    fun sortDescending(type: MediaType, sort: LibrarySort): Boolean =
+        prefs.getBoolean(directionKey(type, sort), sort.defaultDescending)
+
+    fun setSortDescending(type: MediaType, sort: LibrarySort, descending: Boolean) {
+        prefs.edit().putBoolean(directionKey(type, sort), descending).apply()
+    }
+
+    /**
+     * Порядок по умолчанию.
+     *
+     * У сериалов — по дате просмотра: так те, что смотрят сейчас, стоят
+     * сверху списка.
+     */
+    private fun defaultSort(type: MediaType): LibrarySort = when (type) {
+        MediaType.SERIALS -> LibrarySort.DATE
+        else -> LibrarySort.RECENT
+    }
+
     companion object {
         private const val PREFS_NAME = "kwbooktrack_settings"
         private const val KEY_THEME = "theme_mode"
@@ -65,6 +99,15 @@ class SettingsStore @Inject constructor(
             MediaType.MOVIES -> "grid_movies"
             MediaType.SERIALS -> "grid_serials"
         }
+
+        private fun sortKey(type: MediaType) = when (type) {
+            MediaType.BOOKS -> "sort_books"
+            MediaType.MOVIES -> "sort_movies"
+            MediaType.SERIALS -> "sort_serials"
+        }
+
+        private fun directionKey(type: MediaType, sort: LibrarySort) =
+            "sort_desc_${type.name}_${sort.name}"
 
         private fun prefs(context: Context) =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

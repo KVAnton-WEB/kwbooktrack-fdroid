@@ -33,6 +33,7 @@ import ru.antonkw.kwbooktrack.data.db.entity.ReadingSessionEntity
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
 import ru.antonkw.kwbooktrack.data.media.MediaTypeStore
+import ru.antonkw.kwbooktrack.data.media.LibrarySort
 import ru.antonkw.kwbooktrack.data.media.extrasOfType
 import ru.antonkw.kwbooktrack.data.media.mediaDates
 import ru.antonkw.kwbooktrack.data.media.tagMatchedOwners
@@ -184,6 +185,9 @@ class LibraryViewModel @Inject constructor(
     /** Раскладка списка; у книг, фильмов и сериалов она своя и переживает перезапуск. */
     private val isGrid = MutableStateFlow(settings.gridLayout(currentMediaType.value))
 
+    /** Порядок списка — тоже свой у каждого типа носителя. */
+    private val order = MutableStateFlow(readOrder(currentMediaType.value))
+
     private val bookFilter = MutableStateFlow(readBookFilter())
     private val movieFilter = MutableStateFlow(readMovieFilter())
     private val seriesFilter = MutableStateFlow(readSeriesFilter())
@@ -195,10 +199,19 @@ class LibraryViewModel @Inject constructor(
     }
 
     init {
-        // Переключил тип носителя — вернулась его раскладка.
+        // Переключил тип носителя — вернулась его раскладка и его порядок.
         viewModelScope.launch {
-            currentMediaType.collect { type -> isGrid.value = settings.gridLayout(type) }
+            currentMediaType.collect { type ->
+                isGrid.value = settings.gridLayout(type)
+                order.value = readOrder(type)
+            }
         }
+    }
+
+    /** Порядок списка для типа носителя — из настроек. */
+    private fun readOrder(type: MediaType): LibraryOrder {
+        val sort = settings.sort(type)
+        return LibraryOrder(sort, settings.sortDescending(type, sort))
     }
 
     /**
@@ -309,7 +322,8 @@ class LibraryViewModel @Inject constructor(
         query.debounce(150),
         typeFilters,
         period,
-    ) { q, tf, p -> Filters(q, tf.first, tf.second, tf.third, p) }
+        order,
+    ) { q, tf, p, o -> Filters(q, tf.first, tf.second, tf.third, p, o) }
         .flatMapLatest { filters -> load(filters) }
         .onStart { emit(LibraryUiState.Loading) }
         .catch { e ->
@@ -374,29 +388,34 @@ class LibraryViewModel @Inject constructor(
         books: List<BookEntity>,
         sessions: List<ReadingSessionEntity>,
         dates: List<ru.antonkw.kwbooktrack.data.db.entity.MediaDateEntity>,
-    ): LibraryUiState =
-        LibraryUiState.Loaded(
+    ): LibraryUiState {
+        val extraDates = extraDatesOf(dates, MediaType.BOOKS)
+        return LibraryUiState.Loaded(
             items = attachProgress(
-                applyBookFilters(books, filters, extraDatesOf(dates, MediaType.BOOKS)),
+                applyBookFilters(books, filters, extraDates),
                 sessions,
-            ),
+            ).sortedWith(bookComparator(filters.order, extraDates)),
             mediaType = MediaType.BOOKS,
             query = filters.query,
             filter = filterState(filters),
         )
+    }
 
     private fun movieItems(
         filters: Filters,
         movies: List<MovieEntity>,
         dates: List<ru.antonkw.kwbooktrack.data.db.entity.MediaDateEntity>,
-    ): LibraryUiState =
-        LibraryUiState.Loaded(
-            items = applyMovieFilters(movies, filters, extraDatesOf(dates, MediaType.MOVIES))
-                .map { LibraryItem.Movie(it) },
+    ): LibraryUiState {
+        val extraDates = extraDatesOf(dates, MediaType.MOVIES)
+        return LibraryUiState.Loaded(
+            items = applyMovieFilters(movies, filters, extraDates)
+                .map { LibraryItem.Movie(it) }
+                .sortedWith(movieComparator(filters.order, extraDates)),
             mediaType = MediaType.MOVIES,
             query = filters.query,
             filter = filterState(filters),
         )
+    }
 
     /**
      * Сериалы списка — с прогрессом.
@@ -430,11 +449,18 @@ class LibraryViewModel @Inject constructor(
         }
         val items = series.map { movie ->
             val seriesWatches = watchesBySeries[movie.id].orEmpty()
-            val current = seriesWatches.maxWithOrNull(
+            // Отметка без строки эпизода прогрессом не считается: эпизод мог
+            // быть убран из набора, а отметка осталась.
+            val liveWatches = SeriesProgress.liveWatches(
+                seasonsBySeries[movie.id].orEmpty(),
+                episodesBySeries[movie.id].orEmpty(),
+                seriesWatches,
+            )
+            val current = liveWatches.maxWithOrNull(
                 compareBy({ it.seasonNumber }, { it.episodeNumber }),
             )
             val total = episodesBySeries[movie.id].orEmpty().size
-            val marked = seriesWatches.size
+            val marked = liveWatches.size
             val hasDate = movie.watchedAt != null || extraDates[movie.id].orEmpty().isNotEmpty()
             LibraryItem.Series(
                 movie = movie,
@@ -446,8 +472,11 @@ class LibraryViewModel @Inject constructor(
                 currentEpisode = current?.episodeNumber,
             )
         }
+        // Порядок списка — по выбранной сортировке; у сериалов по умолчанию
+        // по дате просмотра, так что те, что смотрят сейчас, стоят сверху.
         return LibraryUiState.Loaded(
-            items = applySeriesFilters(items, filters, datesBySeries),
+            items = applySeriesFilters(items, filters, datesBySeries)
+                .sortedWith(seriesComparator(filters.order, datesBySeries)),
             mediaType = MediaType.SERIALS,
             query = filters.query,
             filter = filterState(filters),
@@ -488,6 +517,8 @@ class LibraryViewModel @Inject constructor(
 
     val currentQuery: StateFlow<String> = query
     val currentLayout: StateFlow<Boolean> = isGrid
+    /** Выбранный порядок списка: вид сортировки и направление. */
+    val currentOrder: StateFlow<LibraryOrder> = order
     val currentBookFilter: StateFlow<BookFilterType> = bookFilter
     val currentMovieFilter: StateFlow<MovieFilterType> = movieFilter
     val currentSeriesFilter: StateFlow<SeriesFilterType> = seriesFilter
@@ -504,13 +535,27 @@ class LibraryViewModel @Inject constructor(
         savedStateHandle[KEY_QUERY] = value
     }
 
-    fun toggleLayout() {
+    /** Раскладка: плитка или список. Своя у каждого типа носителя. */
+    fun setLayout(grid: Boolean) {
         val type = currentMediaType.value
-        // База флипа — та же настройка, из которой читается раскладка типа:
-        // кэш isGrid может ещё хранить значение предыдущего типа.
-        val next = !settings.gridLayout(type)
-        isGrid.value = next
-        settings.setGridLayout(type, next)
+        settings.setGridLayout(type, grid)
+        isGrid.value = grid
+    }
+
+    /** Порядок списка — вид сортировки. */
+    fun setSort(sort: LibrarySort) {
+        val type = currentMediaType.value
+        settings.setSort(type, sort)
+        // Направление — своё у каждой сортировки: выбранное для «по
+        // алфавиту» не значит выбранное для «по дате».
+        order.value = LibraryOrder(sort, settings.sortDescending(type, sort))
+    }
+
+    /** Направление сортировки: по возрастанию или по убыванию. */
+    fun setDescending(descending: Boolean) {
+        val type = currentMediaType.value
+        settings.setSortDescending(type, order.value.sort, descending)
+        order.value = order.value.copy(descending = descending)
     }
 
     fun setMediaType(type: MediaType) {
@@ -562,15 +607,17 @@ class LibraryViewModel @Inject constructor(
         movieFilter.value,
         seriesFilter.value,
         period.value,
+        order.value,
     )
 
-    /** Снимок фильтров — для combine: шести потоков в один combine не положить. */
+    /** Снимок фильтров — для combine: семи потоков в один combine не положить. */
     private data class Filters(
         val query: String,
         val bookFilter: BookFilterType,
         val movieFilter: MovieFilterType,
         val seriesFilter: SeriesFilterType,
         val period: PeriodOption,
+        val order: LibraryOrder,
     )
 
     companion object {

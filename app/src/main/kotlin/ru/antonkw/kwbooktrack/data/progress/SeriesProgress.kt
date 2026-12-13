@@ -1,5 +1,9 @@
 package ru.antonkw.kwbooktrack.data.progress
 
+import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
+import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
+
 /**
  * Прогресс сериала: сколько эпизодов просмотрено.
  *
@@ -30,7 +34,9 @@ object SeriesProgress {
      * @param hasWatchDate есть ли у сериала дата просмотра.
      */
     fun watchedEpisodes(totalEpisodes: Int, markedEpisodes: Int, hasWatchDate: Boolean): Int = when {
-        markedEpisodes > 0 -> markedEpisodes
+        // Отметок не может быть больше, чем эпизодов: иначе «просмотрено»
+        // больше, чем есть, и процент больше ста.
+        markedEpisodes > 0 -> markedEpisodes.coerceAtMost(totalEpisodes)
         hasWatchDate -> totalEpisodes
         else -> 0
     }
@@ -42,13 +48,37 @@ object SeriesProgress {
      * если отмечена и дата просмотра.
      */
     fun state(totalEpisodes: Int, markedEpisodes: Int, hasWatchDate: Boolean): State = when {
-        markedEpisodes > 0 ->
-            if (totalEpisodes > 0 && markedEpisodes >= totalEpisodes) State.WATCHED else State.WATCHING
+        // Смотреть нечего: эпизодов нет, и состояние решает дата.
+        markedEpisodes > 0 && totalEpisodes > 0 ->
+            if (markedEpisodes >= totalEpisodes) State.WATCHED else State.WATCHING
         hasWatchDate -> State.WATCHED
         else -> State.UNWATCHED
     }
 
     /** Процент просмотренных эпизодов. */
     fun percent(watchedEpisodes: Int, totalEpisodes: Int): Int =
-        if (totalEpisodes > 0) watchedEpisodes * 100 / totalEpisodes else 0
+        if (totalEpisodes > 0) (watchedEpisodes * 100 / totalEpisodes).coerceIn(0, 100) else 0
+
+    /**
+     * Отметки, у которых есть соответствующий эпизод.
+     *
+     * Отметка опознаётся парой (сезон, эпизод), а не id строки: если
+     * эпизода больше нет, отметка ничего не значит — и «просмотрено» не
+     * может оказаться больше, чем эпизодов всего.
+     *
+     * @param seasons сезоны сериала.
+     * @param episodes эпизоды сериала.
+     * @param watches отметки просмотра сериала.
+     */
+    fun liveWatches(
+        seasons: List<SeriesSeasonEntity>,
+        episodes: List<SeriesEpisodeEntity>,
+        watches: List<EpisodeWatchEntity>,
+    ): List<EpisodeWatchEntity> {
+        val seasonNumbers = seasons.associate { it.id to it.number }
+        val pairs = episodes.mapNotNull { episode ->
+            seasonNumbers[episode.seasonId]?.let { it to episode.number }
+        }.toSet()
+        return watches.filter { (it.seasonNumber to it.episodeNumber) in pairs }
+    }
 }
