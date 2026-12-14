@@ -1,0 +1,1 @@
+TV series: seasons, episodes and watch marks, a Series tab in the library, series calendar and statistics, notes, import and export in the backup archive and Tellico. A series with a watch date but no episode marks counts as fully watched. The list can be sorted by title, date, rating, pages and other fields. The reading calendar shows the average pages per reading day.
