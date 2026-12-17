@@ -58,13 +58,19 @@ fun LibraryOrderDialog(
                         selected = isGrid,
                         onClick = { onLayoutChange(true) },
                     )
-                    Text(stringResource(R.string.action_grid))
+                    Text(
+                        stringResource(R.string.action_grid),
+                        modifier = Modifier.clickable { onLayoutChange(true) },
+                    )
                     RadioButton(
                         selected = !isGrid,
                         onClick = { onLayoutChange(false) },
                         modifier = Modifier.padding(start = 12.dp),
                     )
-                    Text(stringResource(R.string.action_list))
+                    Text(
+                        stringResource(R.string.action_list),
+                        modifier = Modifier.clickable { onLayoutChange(false) },
+                    )
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
