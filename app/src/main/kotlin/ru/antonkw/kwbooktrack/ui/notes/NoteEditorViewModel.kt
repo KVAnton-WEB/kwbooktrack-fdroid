@@ -73,6 +73,19 @@ class NoteEditorViewModel @Inject constructor(
     private val _state = MutableStateFlow(NoteEditorState(showPage = mediaType == MediaType.BOOKS))
     val state: StateFlow<NoteEditorState> = _state.asStateFlow()
 
+    /**
+     * Снимок состояния после загрузки — для вопроса о несохранённых правках.
+     * У существующей заметки снимается после её загрузки, иначе пустая форма
+     * считалась бы изменённой сразу.
+     */
+    private var initialSnapshot: NoteEditorState = _state.value
+
+    val isDirty: Boolean
+        get() = _state.value.normalized() != initialSnapshot.normalized()
+
+    private fun NoteEditorState.normalized(): NoteEditorState =
+        copy(loaded = false, saved = false, failedPhotos = 0)
+
     init {
         if (noteId > 0L) {
             viewModelScope.launch {
@@ -90,9 +103,11 @@ class NoteEditorViewModel @Inject constructor(
                     loaded = true,
                     showPage = (note?.mediaType ?: mediaType) == MediaType.BOOKS,
                 )
+                initialSnapshot = _state.value
             }
         } else {
             _state.value = _state.value.copy(loaded = true)
+            initialSnapshot = _state.value
         }
     }
 
@@ -172,6 +187,7 @@ class NoteEditorViewModel @Inject constructor(
                 photoIdsToDelete = emptySet(),
                 failedPhotos = failedPhotos,
             )
+            initialSnapshot = _state.value
         }
     }
 

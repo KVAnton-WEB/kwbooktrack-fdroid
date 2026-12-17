@@ -77,7 +77,7 @@ class Migrate14To15Test {
         createV14Database()
 
         val db = Room.databaseBuilder(ctx, KwBooktrackDatabase::class.java, dbName)
-            .addMigrations(Migrate14To15, Migrate15To16)
+            .addMigrations(Migrate14To15, Migrate15To16, Migrate16To17)
             .build()
         try {
             // Первый запрос открывает базу: Room проверяет схему и, если не

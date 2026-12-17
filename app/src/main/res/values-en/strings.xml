@@ -71,6 +71,15 @@
     <string name="label_purchased_on">Purchased: %1$s</string>
     <string name="label_purchased">Purchased</string>
     <string name="label_finished_on">Finished: %1$s</string>
+    <string name="label_finished_on_with_days">Finished: %1$s · %2$s</string>
+    <plurals name="reading_days_active">
+        <item quantity="one">%d day read</item>
+        <item quantity="other">%d days read</item>
+    </plurals>
+    <plurals name="reading_days_total">
+        <item quantity="one">%d day total</item>
+        <item quantity="other">%d days total</item>
+    </plurals>
     <string name="label_finished">Finished</string>
     <string name="label_section_review">Review</string>
     <string name="cd_scan_isbn">Scan ISBN</string>
@@ -168,6 +177,12 @@
     <string name="session_end_page">p. %1$d</string>
     <string name="session_page_delta">%+d pp.</string>
     <string name="session_no_page">—</string>
+    <string name="session_menu_actions">Reading log actions</string>
+    <string name="session_menu_date">Edit date</string>
+    <string name="session_edit_title">Edit reading log entry</string>
+    <string name="session_edit_page">Page</string>
+    <string name="session_delete_title">Delete reading log entry?</string>
+    <string name="session_delete_message">The reading log entry will be permanently deleted.</string>
     <string name="label_meta_isbn">ISBN</string>
     <string name="label_meta_pages">Pages</string>
     <string name="label_meta_language">Language</string>

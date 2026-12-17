@@ -70,6 +70,10 @@ class BookRepository @Inject constructor(
 
     suspend fun findByIsbn(isbn13: String): BookEntity? = bookDao.findByIsbn(isbn13)
 
+    /** id строки, в которую вольётся импорт; null — будет новая. */
+    suspend fun findImportTargetId(book: BookEntity, snapshotId: Long = 0L): Long? =
+        bookDao.findImportTarget(book, snapshotId)?.id
+
     suspend fun insert(book: BookEntity): Long {
         val now = System.currentTimeMillis()
         val withTimestamps = book.copy(

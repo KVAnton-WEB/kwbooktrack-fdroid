@@ -34,6 +34,15 @@ data class NoteEntity(
     val page: Int? = null,
     @ColumnInfo(name = "body_md")
     val bodyMd: String,
+    /**
+     * Тело в нижнем регистре — по нему идёт поиск.
+     *
+     * Регистр сворачивает Kotlin при записи: SQLite на Android собран без
+     * ICU, и `LOWER()` оставил бы кириллицу как есть — поиск по русским
+     * заметкам ничего бы не находил.
+     */
+    @ColumnInfo(name = "body_search")
+    val bodySearch: String = "",
     @ColumnInfo(name = "kind")
     val kind: NoteKind = NoteKind.NOTE,
     @ColumnInfo(name = "created_at")

@@ -1,6 +1,8 @@
 package ru.antonkw.kwbooktrack.ui.books
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,6 +27,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -32,6 +36,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -54,6 +60,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
@@ -110,6 +117,9 @@ fun BookDetailScreen(
     var showFinishDatePicker by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
     var showCoverViewer by remember { mutableStateOf(false) }
+    var editSessionTarget by remember { mutableStateOf<ReadingSessionEntity?>(null) }
+    var dateSessionTarget by remember { mutableStateOf<ReadingSessionEntity?>(null) }
+    var deleteSessionTarget by remember { mutableStateOf<ReadingSessionEntity?>(null) }
     val book = state.book
 
     androidx.compose.runtime.LaunchedEffect(deleted) {
@@ -171,6 +181,96 @@ fun BookDetailScreen(
         ) {
             DatePicker(state = pickerState)
         }
+    }
+
+    editSessionTarget?.let { session ->
+        val totalPages = state.book?.pageCount
+        var pageText by remember(session.id) { mutableStateOf(session.endPage?.toString().orEmpty()) }
+        val page = pageText.toIntOrNull()
+        val pageError = totalPages != null && page != null && page > totalPages
+        AlertDialog(
+            onDismissRequest = { editSessionTarget = null },
+            title = { Text(stringResource(R.string.session_edit_title)) },
+            text = {
+                OutlinedTextField(
+                    value = pageText,
+                    onValueChange = { pageText = it.filter { c -> c.isDigit() } },
+                    label = { Text(stringResource(R.string.session_edit_page)) },
+                    singleLine = true,
+                    isError = pageError,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    supportingText = if (pageError) {
+                        { Text(stringResource(R.string.error_page_exceeds_total, totalPages ?: 0)) }
+                    } else null,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        page?.takeIf { it > 0 && !pageError }
+                            ?.let { viewModel.setSessionEndPage(session.id, it) }
+                        editSessionTarget = null
+                    },
+                    enabled = page != null && page > 0 && !pageError,
+                ) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editSessionTarget = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    dateSessionTarget?.let { session ->
+        val initialDate = session.startedAt.toLocalDay()
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialDate
+                .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { dateSessionTarget = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { millis ->
+                        viewModel.setSessionDate(
+                            session.id,
+                            Instant.ofEpochMilli(millis)
+                                .atZone(ZoneOffset.UTC)
+                                .toLocalDate()
+                                .toDayMs(),
+                        )
+                    }
+                    dateSessionTarget = null
+                }) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { dateSessionTarget = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    deleteSessionTarget?.let { session ->
+        AlertDialog(
+            onDismissRequest = { deleteSessionTarget = null },
+            title = { Text(stringResource(R.string.session_delete_title)) },
+            text = { Text(stringResource(R.string.session_delete_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteSession(session.id)
+                    deleteSessionTarget = null
+                }) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteSessionTarget = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 
     Scaffold(
@@ -274,12 +374,32 @@ fun BookDetailScreen(
                                     )
                                 }
                                 // Все даты прочтения — по возрастанию.
-                                state.dates.forEach { ts ->
-                                    CopyableText(
-                                        text = stringResource(R.string.label_finished_on, formatDate(ts)),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
+                                val readingDays = readingDaysLabel(
+                                    activeDays = state.activeReadingDays,
+                                    totalDays = state.totalReadingDays,
+                                )
+                                if (state.dates.isEmpty()) {
+                                    // У читаемой книги даты окончания ещё нет,
+                                    // но дни чтения по журналу уже есть.
+                                    if (readingDays != null) {
+                                        CopyableText(
+                                            text = readingDays,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                } else {
+                                    state.dates.forEachIndexed { index, ts ->
+                                        CopyableText(
+                                            text = if (index == 0 && readingDays != null) {
+                                                stringResource(R.string.label_finished_on_with_days, formatDate(ts), readingDays)
+                                            } else {
+                                                stringResource(R.string.label_finished_on, formatDate(ts))
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -582,7 +702,13 @@ fun BookDetailScreen(
                 }
             } else {
                 items(state.sessions, key = { it.id }) { session ->
-                    SessionRow(session, state.sessionDeltas[session.id])
+                    SessionRow(
+                        session = session,
+                        delta = state.sessionDeltas[session.id],
+                        onEdit = { editSessionTarget = session },
+                        onDate = { dateSessionTarget = session },
+                        onDelete = { deleteSessionTarget = session },
+                    )
                 }
             }
 
@@ -660,35 +786,106 @@ private fun QuoteRow(quote: NoteEntity, photoPath: String?, onOpen: (Long) -> Un
     }
 }
 
+/** Сколько дней книга читалась (по журналу) и сколько прошло с начала до конца. */
 @Composable
-private fun SessionRow(session: ReadingSessionEntity, delta: Int?) {
-    Card {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+private fun readingDaysLabel(activeDays: Int, totalDays: Int?): String? {
+    val active = if (activeDays > 0) {
+        pluralStringResource(R.plurals.reading_days_active, activeDays, activeDays)
+    } else {
+        null
+    }
+    val total = if (totalDays != null) {
+        pluralStringResource(R.plurals.reading_days_total, totalDays, totalDays)
+    } else {
+        null
+    }
+    return listOfNotNull(active, total).takeIf { it.isNotEmpty() }?.joinToString(", ")
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SessionRow(
+    session: ReadingSessionEntity,
+    delta: Int?,
+    onEdit: () -> Unit,
+    onDate: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val actionsLabel = stringResource(R.string.session_menu_actions)
+    Box {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .combinedClickable(
+                    onClick = onEdit,
+                    onClickLabel = stringResource(R.string.action_edit),
+                    onLongClickLabel = actionsLabel,
+                    onLongClick = { menuOpen = true },
+                ),
         ) {
-            Text(
-                text = SESSION_FMT.format(session.startedAt.toLocalDateTime()),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Сколько страниц прочитано с прошлой записи журнала.
-                // Ноль не показываем: это либо та же страница, что и раньше,
-                // либо ничего не прочитано — в журнале это шум.
-                if (delta != null && delta != 0) {
-                    Text(
-                        text = stringResource(R.string.session_page_delta, delta),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.padding(end = 8.dp),
-                    )
-                }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = session.endPage?.let { stringResource(R.string.session_end_page, it) } ?: stringResource(R.string.session_no_page),
+                    text = SESSION_FMT.format(session.startedAt.toLocalDateTime()),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Сколько страниц прочитано с прошлой записи журнала.
+                    // Ноль не показываем: это либо та же страница, что и раньше,
+                    // либо ничего не прочитано — в журнале это шум.
+                    if (delta != null && delta != 0) {
+                        Text(
+                            text = stringResource(R.string.session_page_delta, delta),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
+                    Text(
+                        text = session.endPage?.let { stringResource(R.string.session_end_page, it) } ?: stringResource(R.string.session_no_page),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    // Видимая точка входа в контекстное меню: долгое нажатие
+                    // без подсказки никто не находит.
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = actionsLabel,
+                        )
+                    }
+                }
             }
+        }
+        // Контекстное меню: долгое нажатие по записи журнала.
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.action_edit)) },
+                onClick = {
+                    menuOpen = false
+                    onEdit()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.session_menu_date)) },
+                onClick = {
+                    menuOpen = false
+                    onDate()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.action_delete)) },
+                onClick = {
+                    menuOpen = false
+                    onDelete()
+                },
+            )
         }
     }
 }

@@ -75,7 +75,7 @@ class MigrationsSchemaTest {
             )
             db.execSQL(
                 "INSERT INTO notes (id, book_id, body_md, kind, created_at, updated_at) " +
-                    "VALUES (10, 1, 'мысль', 'NOTE', 0, 0)",
+                    "VALUES (10, 1, 'Мысль о Дюне', 'NOTE', 0, 0)",
             )
         }
         helper.close()
@@ -88,7 +88,7 @@ class MigrationsSchemaTest {
         val db = Room.databaseBuilder(ctx, KwBooktrackDatabase::class.java, dbName)
             .addMigrations(
                 Migrate9To10, Migrate10To11, Migrate11To12, Migrate12To13,
-                Migrate13To14, Migrate14To15, Migrate15To16,
+                Migrate13To14, Migrate14To15, Migrate15To16, Migrate16To17,
             )
             .build()
         try {
@@ -98,6 +98,8 @@ class MigrationsSchemaTest {
             assertThat(db.noteDao().getAll()).hasSize(1)
             assertThat(db.noteDao().getAll().single().mediaId).isEqualTo(1L)
             assertThat(db.noteDao().getAll().single().mediaType.name).isEqualTo("BOOKS")
+            // v17: тело для поиска проиндексировано в нижнем регистре.
+            assertThat(db.noteDao().getAll().single().bodySearch).isEqualTo("мысль о дюне")
             assertThat(db.movieDao().count()).isEqualTo(0)
         } finally {
             db.close()

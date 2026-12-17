@@ -18,7 +18,6 @@ import ru.antonkw.kwbooktrack.data.db.entity.ReadingSessionEntity
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.MovieRepository
 import java.io.File
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -144,14 +143,16 @@ class SnapshotBuilder @Inject constructor(
             .groupBy { it.mediaId }
         val extraDatesBySeries = extrasOfType(mediaDateDao.getAll(), MediaType.SERIALS)
         val tagsByOwner = tagDao.tagsForAllMedia().groupBy { it.mediaId to it.mediaType }
-        val seasons = seriesDao.getSeasons()
-        val episodes = seriesDao.getEpisodes()
-        val watches = seriesDao.getWatches()
+        // Группируем один раз: фильтр по каждому сериалу/сезону — это
+        // O(сериалов × сезонов) и O(сезонов × эпизодов) на большой библиотеке.
+        val seasonsBySeries = seriesDao.getSeasons().groupBy { it.seriesId }
+        val episodesBySeason = seriesDao.getEpisodes().groupBy { it.seasonId }
+        val watchesBySeries = seriesDao.getWatches().groupBy { it.seriesId }
         return series.map { row ->
             val notes = notesBySeries[row.id].orEmpty().sortedWith(NOTE_ORDER)
             // 1-based индекс заметки в итоговом списке — на него ссылаются фото.
             val noteIndexes = notes.withIndex().associate { (index, note) -> note.id to index + 1 }
-            val seriesSeasons = seasons.filter { it.seriesId == row.id }
+            val seriesSeasons = seasonsBySeries[row.id].orEmpty()
             SeriesSnapshot(
                 series = row,
                 dates = extraDatesBySeries[row.id].orEmpty(),
@@ -173,7 +174,7 @@ class SnapshotBuilder @Inject constructor(
                         title = season.title,
                         episodesCount = season.episodesCount,
                         airDate = season.airDate,
-                        episodes = episodes.filter { it.seasonId == season.id }
+                        episodes = episodesBySeason[season.id].orEmpty()
                             .sortedBy { it.number }
                             .map { episode ->
                                 EpisodeSnapshot(
@@ -187,7 +188,7 @@ class SnapshotBuilder @Inject constructor(
                             },
                     )
                 },
-                watches = watches.filter { it.seriesId == row.id }
+                watches = watchesBySeries[row.id].orEmpty()
                     .map { watch ->
                         WatchSnapshot(
                             seasonNumber = watch.seasonNumber,
@@ -218,7 +219,7 @@ class SnapshotBuilder @Inject constructor(
             val name = if (file.isFile) {
                 // Файл мог исчезнуть между проверкой и чтением — откатываемся
                 // на id, чтобы экспорт не ронялся.
-                runCatching { md5(file.readBytes()) }.getOrNull() ?: photo.photoId.toString()
+                fileMd5(file) ?: photo.photoId.toString()
             } else {
                 photo.photoId.toString()
             }
@@ -246,9 +247,6 @@ class SnapshotBuilder @Inject constructor(
         durationSec = durationSec,
         note = note,
     )
-
-    private fun md5(bytes: ByteArray): String =
-        MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private companion object {
         /** Ранг вида: цитата, рецензия, заметка — как их показывает Tellico. */

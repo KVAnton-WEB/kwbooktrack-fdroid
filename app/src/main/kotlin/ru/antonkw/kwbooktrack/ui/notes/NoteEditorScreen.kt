@@ -1,5 +1,6 @@
 package ru.antonkw.kwbooktrack.ui.notes
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +38,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +75,17 @@ fun NoteEditorScreen(
     // редактор рецензии, а не «заметку/цитату».
     val effectiveKind = loadedKind ?: viewModel.initialKind
     val isReviewFlow = effectiveKind == NoteKind.REVIEW
+    // Вид для «Сохранить» в диалоге несохранённых правок: пустую цитату
+    // сохраняем как заметку (как это делает кнопка на экране), иначе
+    // кнопка была бы активна, но save() молча выходил.
+    val discardSaveKind = when {
+        effectiveKind == NoteKind.QUOTE && state.body.isBlank() -> NoteKind.NOTE
+        else -> effectiveKind
+    }
+    val canSaveFromDialog = when (discardSaveKind) {
+        NoteKind.QUOTE -> state.canSaveAsQuote
+        else -> state.canSaveAsNote
+    }
     val editorTitle = stringResource(
         if (isReviewFlow) R.string.note_editor_review_title else R.string.note_editor_title,
     )
@@ -86,8 +100,13 @@ fun NoteEditorScreen(
     }
 
     var showMarkdownHelp by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val photosFailedMessage = stringResource(R.string.note_photos_failed, state.failedPhotos)
+    val handleBack: () -> Unit = {
+        if (viewModel.isDirty) showDiscardDialog = true else onBack()
+    }
+    BackHandler(enabled = true, onBack = handleBack)
 
     // Все фото на месте — уходим назад, как раньше. Часть не прикрепилась —
     // остаёмся и говорим об этом: молча закрыть экран значило бы соврать.
@@ -99,6 +118,36 @@ fun NoteEditorScreen(
         }
     }
 
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text(stringResource(R.string.dialog_unsaved_title)) },
+            text = { Text(stringResource(R.string.dialog_unsaved_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        viewModel.save(discardSaveKind)
+                    },
+                    enabled = canSaveFromDialog,
+                ) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { showDiscardDialog = false }) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                    TextButton(onClick = {
+                        showDiscardDialog = false
+                        onBack()
+                    }) {
+                        Text(stringResource(R.string.action_discard))
+                    }
+                }
+            },
+        )
+    }
+
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -106,7 +155,7 @@ fun NoteEditorScreen(
             TopAppBar(
                 title = { Text(editorTitle) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = handleBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },

@@ -5,9 +5,11 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
+import ru.antonkw.kwbooktrack.data.db.entity.BookEntity
 import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.EpisodeWatchEntity
+import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesEpisodeEntity
 import ru.antonkw.kwbooktrack.data.db.entity.SeriesSeasonEntity
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
@@ -27,8 +29,6 @@ import ru.antonkw.kwbooktrack.data.storage.CoverStorage
 import ru.antonkw.kwbooktrack.data.storage.CoverTranscoder
 import ru.antonkw.kwbooktrack.data.storage.PhotoStorage
 import java.io.File
-import java.io.IOException
-import java.security.MessageDigest
 import java.util.UUID
 import javax.inject.Inject
 
@@ -79,9 +79,29 @@ class SnapshotApplier @Inject constructor(
      * записаны, а фото — нет (кончилось место). Пользователю говорили
      * «импортировано 500, пропущено 1», и он не знал, что у книги часть
      * данных потеряна.
+     *
+     * Файлы (обложка и чтение фото для хешей) готовятся **до** транзакции:
+     * иначе блокировка записи SQLite держалась бы всё время чтения и
+     * перекодирования картинок, и параллельная запись в базу ждала бы.
      */
-    suspend fun apply(snapshot: BookSnapshot, assets: ImportAssets): ApplyStats =
-        database.withTransaction { applyBook(snapshot, assets) }
+    suspend fun apply(snapshot: BookSnapshot, assets: ImportAssets): ApplyStats {
+        // Имя обложки из архива — не локальный путь, в БД ему не место.
+        // id обнуляем: строку ищет upsertFromImport по id снимка, ISBN или
+        // связке title+author, а явный id попал бы в INSERT новой строки.
+        val book = snapshot.book.copy(
+            id = 0L,
+            coverPath = null,
+            extraFields = snapshot.book.extraFields + snapshot.extraFields,
+        )
+        val staged = stage(
+            coverName = snapshot.book.coverPath,
+            photos = snapshot.photos,
+            mediaType = MediaType.BOOKS,
+            existingId = bookRepository.findImportTargetId(book, snapshot.book.id),
+            assets = assets,
+        )
+        return database.withTransaction { applyBook(snapshot, book, staged) }
+    }
 
     /**
      * Фильм применяется теми же правилами, что и книга: заметки, теги и фото
@@ -89,20 +109,29 @@ class SnapshotApplier @Inject constructor(
      *
      * Сессий чтения у фильма нет: трекера страниц у него не бывает.
      */
-    suspend fun apply(snapshot: MovieSnapshot, assets: ImportAssets): ApplyStats =
-        database.withTransaction { applyMovie(snapshot, assets) }
+    suspend fun apply(snapshot: MovieSnapshot, assets: ImportAssets): ApplyStats {
+        val movie = snapshot.movie.copy(
+            id = 0L,
+            coverPath = null,
+            extraFields = snapshot.movie.extraFields + snapshot.extraFields,
+        )
+        val staged = stage(
+            coverName = snapshot.movie.coverPath,
+            photos = snapshot.photos,
+            mediaType = MediaType.MOVIES,
+            existingId = movieRepository.findImportTargetId(movie, snapshot.movie.id),
+            assets = assets,
+        )
+        return database.withTransaction { applyMovie(snapshot, movie, staged) }
+    }
 
     /**
      * Сериал применяется теми же правилами, что и фильм, плюс сезоны,
      * эпизоды и отметки просмотра.
      */
-    suspend fun apply(snapshot: SeriesSnapshot, assets: ImportAssets): ApplyStats =
-        database.withTransaction { applySeries(snapshot, assets) }
-
-    private suspend fun applySeries(snapshot: SeriesSnapshot, assets: ImportAssets): ApplyStats {
-        val now = System.currentTimeMillis()
-        // Дубликаты номеров проверяем до любых записей: импорт падает на такой
-        // строке целиком, а сохранять противоречивые данные нельзя.
+    suspend fun apply(snapshot: SeriesSnapshot, assets: ImportAssets): ApplyStats {
+        // Дубликаты номеров проверяем до любых записей и файлов: импорт падает
+        // на такой строке целиком, а сохранять противоречивые данные нельзя.
         if (snapshot.seasons.isNotEmpty()) checkNoDuplicateNumbers(snapshot)
         val row = snapshot.series.copy(
             id = 0L,
@@ -111,6 +140,22 @@ class SnapshotApplier @Inject constructor(
             kind = MediaKind.SERIES,
             extraFields = snapshot.series.extraFields + snapshot.extraFields,
         )
+        val staged = stage(
+            coverName = snapshot.series.coverPath,
+            photos = snapshot.photos,
+            mediaType = MediaType.SERIALS,
+            existingId = movieRepository.findImportTargetId(row, snapshot.series.id),
+            assets = assets,
+        )
+        return database.withTransaction { applySeries(snapshot, row, staged) }
+    }
+
+    private suspend fun applySeries(
+        snapshot: SeriesSnapshot,
+        row: MovieEntity,
+        staged: StagedAssets,
+    ): ApplyStats {
+        val now = System.currentTimeMillis()
         val seriesId = movieRepository.upsertFromImport(row, snapshot.series.id)
         // id = -1 значит «строка не записалась» — идти дальше нельзя.
         if (seriesId <= 0L) throw IllegalStateException("сериал не записался: id=$seriesId")
@@ -120,10 +165,10 @@ class SnapshotApplier @Inject constructor(
             merged?.let { movieRepository.updateFromImport(it.copy(watchedAt = primary)) }
         }
 
-        val covers = applySeriesCover(snapshot, seriesId, assets)
+        val covers = applySeriesCover(staged.cover, seriesId)
         val notes = applyNotes(snapshot.notes, seriesId, MediaType.SERIALS, now)
         val tags = applyTags(snapshot.tags, seriesId, MediaType.SERIALS)
-        val photos = applyPhotos(snapshot.photos, seriesId, MediaType.SERIALS, notes.ids, assets, now)
+        val photos = applyPhotos(staged, seriesId, MediaType.SERIALS, notes.ids, now)
 
         // Сезоны и эпизоды — только если архив их принёс: пустой набор (старый
         // бэкап без секции `series`) не должен стирать то, что уже есть.
@@ -188,16 +233,12 @@ class SnapshotApplier @Inject constructor(
         )
     }
 
-    private suspend fun applyBook(snapshot: BookSnapshot, assets: ImportAssets): ApplyStats {
+    private suspend fun applyBook(
+        snapshot: BookSnapshot,
+        book: BookEntity,
+        staged: StagedAssets,
+    ): ApplyStats {
         val now = System.currentTimeMillis()
-        // Имя обложки из архива — не локальный путь, в БД ему не место.
-        // id снимка — тоже: снимок не привязан к строкам БД, а книга ищется
-        // по ISBN или связке title+author (upsertFromImport).
-        val book = snapshot.book.copy(
-            id = 0L,
-            coverPath = null,
-            extraFields = snapshot.book.extraFields + snapshot.extraFields,
-        )
         val bookId = bookRepository.upsertFromImport(book, snapshot.book.id)
         // id = -1 значит «строка не записалась» (занятый ISBN). Идти дальше
         // нельзя: заметки и фото ушли бы в несуществующую книгу.
@@ -211,11 +252,11 @@ class SnapshotApplier @Inject constructor(
             row?.let { bookRepository.updateFromImport(it.copy(finishedAt = primary)) }
         }
 
-        val covers = applyBookCover(snapshot, bookId, assets)
+        val covers = applyBookCover(staged.cover, bookId)
         val notes = applyNotes(snapshot.notes, bookId, MediaType.BOOKS, now)
         val sessions = applySessions(snapshot.sessions, bookId)
         val tags = applyTags(snapshot.tags, bookId, MediaType.BOOKS)
-        val photos = applyPhotos(snapshot.photos, bookId, MediaType.BOOKS, notes.ids, assets, now)
+        val photos = applyPhotos(staged, bookId, MediaType.BOOKS, notes.ids, now)
 
         return ApplyStats(
             books = 1,
@@ -227,13 +268,12 @@ class SnapshotApplier @Inject constructor(
         )
     }
 
-    private suspend fun applyMovie(snapshot: MovieSnapshot, assets: ImportAssets): ApplyStats {
+    private suspend fun applyMovie(
+        snapshot: MovieSnapshot,
+        movie: MovieEntity,
+        staged: StagedAssets,
+    ): ApplyStats {
         val now = System.currentTimeMillis()
-        val movie = snapshot.movie.copy(
-            id = 0L,
-            coverPath = null,
-            extraFields = snapshot.movie.extraFields + snapshot.extraFields,
-        )
         val movieId = movieRepository.upsertFromImport(movie, snapshot.movie.id)
         // id = -1 значит «строка не записалась» — идти дальше нельзя.
         if (movieId <= 0L) throw IllegalStateException("фильм не записался: id=$movieId")
@@ -246,10 +286,10 @@ class SnapshotApplier @Inject constructor(
             row?.let { movieRepository.updateFromImport(it.copy(watchedAt = primary)) }
         }
 
-        val covers = applyMovieCover(snapshot, movieId, assets)
+        val covers = applyMovieCover(staged.cover, movieId)
         val notes = applyNotes(snapshot.notes, movieId, MediaType.MOVIES, now)
         val tags = applyTags(snapshot.tags, movieId, MediaType.MOVIES)
-        val photos = applyPhotos(snapshot.photos, movieId, MediaType.MOVIES, notes.ids, assets, now)
+        val photos = applyPhotos(staged, movieId, MediaType.MOVIES, notes.ids, now)
 
         return ApplyStats(
             movies = 1,
@@ -286,8 +326,8 @@ class SnapshotApplier @Inject constructor(
      * Имя — UUID, а не id: файл не привязан к строке БД, и обложка фильма не
      * перезапишет обложку книги с тем же id.
      */
-    private suspend fun applyBookCover(snapshot: BookSnapshot, bookId: Long, assets: ImportAssets): Int {
-        val dest = copyCover(snapshot.book.coverPath, assets) ?: return 0
+    private suspend fun applyBookCover(dest: File?, bookId: Long): Int {
+        if (dest == null) return 0
         val existing = bookRepository.findById(bookId) ?: return 0
         // Прежний файл удаляем только после того, как строка обновилась: иначе
         // при неудачной записи обложка пропала бы совсем.
@@ -296,16 +336,16 @@ class SnapshotApplier @Inject constructor(
         return 1
     }
 
-    private suspend fun applyMovieCover(snapshot: MovieSnapshot, movieId: Long, assets: ImportAssets): Int {
-        val dest = copyCover(snapshot.movie.coverPath, assets) ?: return 0
+    private suspend fun applyMovieCover(dest: File?, movieId: Long): Int {
+        if (dest == null) return 0
         val existing = movieRepository.findById(movieId) ?: return 0
         if (movieRepository.updateFromImport(existing.copy(coverPath = dest.absolutePath)) <= 0) return 0
         dropPreviousCover(existing.coverPath, dest.absolutePath)
         return 1
     }
 
-    private suspend fun applySeriesCover(snapshot: SeriesSnapshot, seriesId: Long, assets: ImportAssets): Int {
-        val dest = copyCover(snapshot.series.coverPath, assets) ?: return 0
+    private suspend fun applySeriesCover(dest: File?, seriesId: Long): Int {
+        if (dest == null) return 0
         val existing = movieRepository.findById(seriesId) ?: return 0
         if (movieRepository.updateFromImport(existing.copy(coverPath = dest.absolutePath)) <= 0) return 0
         dropPreviousCover(existing.coverPath, dest.absolutePath)
@@ -431,50 +471,82 @@ class SnapshotApplier @Inject constructor(
     }
 
     /**
+     * Готовит файлы записи до транзакции: обложку, хеши уже сохранённых фото и
+     * хеши фото архива.
+     *
+     * @param existingId строка, в которую вольётся импорт; null — новая, и
+     *   тогда уже сохранённых фото у неё нет.
+     */
+    private suspend fun stage(
+        coverName: String?,
+        photos: List<PhotoSnapshot>,
+        mediaType: MediaType,
+        existingId: Long?,
+        assets: ImportAssets,
+    ): StagedAssets {
+        val cover = copyCover(coverName, assets)
+        // Ключ дедупликации — содержимое и заметка: одно и то же фото может
+        // висеть на двух заметках, и второе не должно выпадать только потому,
+        // что первое уже сохранено.
+        val existingKeys = existingId?.let { id ->
+            photoRepository.observeByMedia(id, mediaType).first()
+                .mapNotNull { photo ->
+                    fileMd5(File(photo.path))?.let { PhotoKey(it, photo.noteId) }
+                }
+                .toSet()
+        }.orEmpty()
+        val stagedPhotos = photos.withIndex().mapNotNull { (index, photo) ->
+            val src = assets.find(photo.archivePath) ?: return@mapNotNull null
+            val md5 = fileMd5(src)
+            if (md5 == null) {
+                Log.w(TAG, "photo read failed for src=$src")
+                return@mapNotNull null
+            }
+            // Индекс — позиция в снимке, а не в отфильтрованном списке: иначе
+            // пропавший файл сдвинул бы имена всех следующих фото и повторный
+            // импорт получил бы другие пути.
+            StagedPhoto(index, photo, src, md5)
+        }
+        return StagedAssets(cover, stagedPhotos, existingKeys)
+    }
+
+    /**
      * Фото: файл из архива → локальный файл `{md5}_{тип}_{id}.{ext}` → строка в БД.
-     * Уже сохранённое узнаётся по md5 содержимого (имена локальных и импортных
-     * файлов разные), поэтому повторный импорт не плодит дубли.
+     * Уже сохранённое узнаётся по md5 содержимого и привязке к заметке (имена
+     * локальных и импортных файлов разные), поэтому повторный импорт не плодит
+     * дубли.
      */
     private suspend fun applyPhotos(
-        photos: List<PhotoSnapshot>,
+        staged: StagedAssets,
         mediaId: Long,
         mediaType: MediaType,
         noteIds: List<Long>,
-        assets: ImportAssets,
         now: Long,
     ): Int {
-        val existing = photoRepository.observeByMedia(mediaId, mediaType).first()
-        val paths = existing.map { it.path }.toMutableSet()
-        // Локальное фото называется note_{id}_{uuid}, импортное — {md5}_…:
-        // пути не совпадут никогда, то же содержимое узнаём по хешу.
-        // Набор НЕ пополняется импортированными: два файла архива с одинаковым
-        // содержимым, но разными именами — это одно фото к двум заметкам, и
-        // второе не должно выпадать (оно не было бы привязано к своей заметке).
-        val hashes = existing.mapNotNullTo(mutableSetOf()) { photo ->
-            runCatching { md5(File(photo.path).readBytes()) }.getOrNull()
-        }
+        val paths = photoRepository.observeByMedia(mediaId, mediaType).first()
+            .map { it.path }
+            .toMutableSet()
         var added = 0
-        for ((photoIndex, photo) in photos.withIndex()) {
-            val src = assets.find(photo.archivePath) ?: continue
+        for (stagedPhoto in staged.photos) {
+            val photo = stagedPhoto.photo
+            // noteIndex — 1-based индекс заметки в снимке.
+            val noteId = photo.noteIndex?.let { noteIds.getOrNull(it - 1) }
+            // Набор ключей НЕ пополняется импортированными: два файла архива с
+            // одинаковым содержимым и разными именами — это фото к двум
+            // заметкам (или две картинки в одной), и второе не должно выпадать.
+            if (PhotoKey(stagedPhoto.md5, noteId) in staged.existingPhotoKeys) continue
             val archive = File(photo.archivePath)
             val ext = archive.extension.ifEmpty { "jpg" }
-            val bytes = try {
-                src.readBytes()
-            } catch (e: IOException) {
-                Log.w(TAG, "photo read failed for mediaId=$mediaId src=$src", e)
-                continue
-            }
-            if (md5(bytes) in hashes) continue
             // Тип носителя в имени: id книг и id фильмов считаются независимо
             // и могут совпасть, а одинаковое содержимое даёт одинаковый md5 —
             // без типа два разных файла получили бы одно имя.
             // Имя локального файла — с индексом фото в снимке: у своего бэкапа
             // файлы названы по md5 содержимого, и одна картинка к двум заметкам
             // лежит в архиве под одним именем. Без индекса второе фото получило
-            // бы тот же путь и было отброшено — заметка осталась бы без фото.
+            // бы тот же путь и было бы отброшено — заметка осталась бы без фото.
             val path = photoStorage.saveNamed(
-                "${archive.nameWithoutExtension}_${mediaType.name.lowercase()}_${mediaId}_$photoIndex",
-                bytes.inputStream(),
+                "${archive.nameWithoutExtension}_${mediaType.name.lowercase()}_${mediaId}_${stagedPhoto.index}",
+                stagedPhoto.source.inputStream(),
                 ext,
             )
             if (!paths.add(path)) continue
@@ -482,8 +554,7 @@ class SnapshotApplier @Inject constructor(
                 PhotoEntity(
                     mediaId = mediaId,
                     mediaType = mediaType,
-                    // noteIndex — 1-based индекс заметки в снимке.
-                    noteId = photo.noteIndex?.let { noteIds.getOrNull(it - 1) },
+                    noteId = noteId,
                     path = path,
                     createdAt = photo.createdAt ?: now,
                 ),
@@ -526,10 +597,25 @@ class SnapshotApplier @Inject constructor(
 
     private fun NoteEntity.matchKey() = NoteKey(kind, bodyMd, page)
 
+    /** Файлы записи, подготовленные до транзакции. */
+    private class StagedAssets(
+        val cover: File?,
+        val photos: List<StagedPhoto>,
+        val existingPhotoKeys: Set<PhotoKey>,
+    )
+
+    private class StagedPhoto(
+        /** Позиция в снимке: входит в имя файла. */
+        val index: Int,
+        val photo: PhotoSnapshot,
+        val source: File,
+        val md5: String,
+    )
+
+    /** Уже сохранённое фото: содержимое и заметка, к которой оно привязано. */
+    private data class PhotoKey(val md5: String, val noteId: Long?)
+
     private companion object {
         const val TAG = "SnapshotApplier"
-
-        fun md5(bytes: ByteArray): String =
-            MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
     }
 }
