@@ -17,7 +17,7 @@ android {
         minSdk = 28
         targetSdk = 34
         versionCode = 176
-        versionName = "0.10.19-fdroid.1"
+        versionName = "0.10.20"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
