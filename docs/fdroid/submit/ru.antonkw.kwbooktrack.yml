@@ -16,9 +16,9 @@ RepoType: git
 Repo: https://github.com/KVAnton-WEB/kwbooktrack-fdroid.git
 
 Builds:
-  - versionName: 0.10.19-fdroid.1
-    versionCode: 176
-    commit: 2141fb791754f47aadf2dbc18be7cf77d40ad2e9
+  - versionName: 0.10.20-fdroid.1
+    versionCode: 177
+    commit: e02edc1cad21d41b6cf6ca85f1cec4ea03000a83
     subdir: app
     gradle:
       - yes
@@ -44,5 +44,5 @@ MaintainerNotes: |-
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+(-fdroid(\.[0-9]+)?)?$
-CurrentVersion: 0.10.19-fdroid.1
-CurrentVersionCode: 176
+CurrentVersion: 0.10.20-fdroid.1
+CurrentVersionCode: 177

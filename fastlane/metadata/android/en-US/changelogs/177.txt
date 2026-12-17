@@ -1,0 +1,1 @@
+In the View and sorting dialog, tapping the Grid or List label now switches the view too, not only the radio circle on the left.
