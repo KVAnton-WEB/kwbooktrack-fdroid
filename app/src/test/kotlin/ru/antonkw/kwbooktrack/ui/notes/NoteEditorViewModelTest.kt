@@ -61,10 +61,16 @@ class NoteEditorViewModelTest {
         bookId: Long = 1L,
         noteId: Long = 0L,
         mediaType: MediaType = MediaType.BOOKS,
+        kind: String? = null,
         photoRepository: PhotoRepository = this.photoRepository,
     ) = NoteEditorViewModel(
         androidx.lifecycle.SavedStateHandle(
-            mapOf("mediaId" to bookId, "noteId" to noteId, "mediaType" to mediaType.name),
+            mapOf(
+                "mediaId" to bookId,
+                "noteId" to noteId,
+                "mediaType" to mediaType.name,
+                "kind" to kind,
+            ),
         ),
         noteRepository,
         photoRepository,
@@ -290,6 +296,22 @@ class NoteEditorViewModelTest {
     }
 
     @Test
+    fun quoteRouteWithPhotoOnlySavesAsNoteWhenGivenNoteKind() = runTest(dispatcher) {
+        // Диалог «Сохранить» в маршруте цитаты с пустым телом передаёт NOTE:
+        // save() без вида молча выходил бы, хотя кнопка активна.
+        val bookId = insertBook()
+        val vm = newVm(bookId, kind = "QUOTE")
+        vm.attachPhoto(pickedImage("photo.jpg"))
+        assertThat(vm.state.value.canSaveAsNote).isTrue()
+
+        vm.save(NoteKind.NOTE)
+        vm.state.first { it.saved }
+
+        val note = db.noteDao().observeByMedia(bookId, MediaType.BOOKS).first().single()
+        assertThat(note.kind).isEqualTo(NoteKind.NOTE)
+    }
+
+    @Test
     fun saveAsQuoteWithoutBodyDoesNotInsert() = runTest(dispatcher) {
         val bookId = insertBook()
         val vm = newVm(bookId)
@@ -335,6 +357,61 @@ class NoteEditorViewModelTest {
         vm.state.first { it.saved }
 
         assertThat(db.noteDao().observeAll().first().single().page).isEqualTo(42)
+    }
+
+    @Test
+    fun newNoteBecomesDirtyOnlyAfterInput() = runTest(dispatcher) {
+        val vm = newVm(bookId = 1L)
+        assertThat(vm.isDirty).isFalse()
+
+        vm.setBody("черновик")
+        assertThat(vm.isDirty).isTrue()
+        vm.setBody("")
+        assertThat(vm.isDirty).isFalse()
+
+        vm.setPage("7")
+        assertThat(vm.isDirty).isTrue()
+        vm.setPage("")
+        assertThat(vm.isDirty).isFalse()
+
+        val uri = Uri.parse("content://media/x")
+        vm.attachPhoto(uri)
+        assertThat(vm.isDirty).isTrue()
+        vm.removePendingPhoto(uri)
+        assertThat(vm.isDirty).isFalse()
+    }
+
+    @Test
+    fun existingReviewIsDirtyAfterEditAndCleanAfterSave() = runTest(dispatcher) {
+        val bookId = insertBook()
+        val noteId = noteRepository.insert(
+            NoteEntity(
+                mediaId = bookId,
+                mediaType = MediaType.BOOKS,
+                bodyMd = "старая рецензия",
+                kind = NoteKind.REVIEW,
+                createdAt = 0L,
+                updatedAt = 0L,
+            ),
+        )
+        val vm = NoteEditorViewModel(
+            androidx.lifecycle.SavedStateHandle(mapOf("noteId" to noteId)),
+            noteRepository,
+            photoRepository,
+            ApplicationProvider.getApplicationContext(),
+        )
+        vm.state.first { it.loaded }
+        assertThat(vm.isDirty).isFalse()
+
+        vm.setBody("новая рецензия")
+        assertThat(vm.isDirty).isTrue()
+        vm.setBody("старая рецензия")
+        assertThat(vm.isDirty).isFalse()
+
+        vm.setBody("новая рецензия")
+        vm.save()
+        vm.state.first { it.saved }
+        assertThat(vm.isDirty).isFalse()
     }
 
     @Test

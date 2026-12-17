@@ -71,6 +71,19 @@
     <string name="label_purchased_on">Куплено: %1$s</string>
     <string name="label_purchased">Куплено</string>
     <string name="label_finished_on">Прочитано: %1$s</string>
+    <string name="label_finished_on_with_days">Прочитано: %1$s · %2$s</string>
+    <plurals name="reading_days_active">
+        <item quantity="one">%d день чтения</item>
+        <item quantity="few">%d дня чтения</item>
+        <item quantity="many">%d дней чтения</item>
+        <item quantity="other">%d дня чтения</item>
+    </plurals>
+    <plurals name="reading_days_total">
+        <item quantity="one">всего %d день</item>
+        <item quantity="few">всего %d дня</item>
+        <item quantity="many">всего %d дней</item>
+        <item quantity="other">всего %d дня</item>
+    </plurals>
     <string name="label_finished">Прочитано</string>
     <string name="label_section_review">Рецензия</string>
     <string name="cd_scan_isbn">Сканировать ISBN</string>
@@ -168,6 +181,12 @@
     <string name="session_end_page">стр. %1$d</string>
     <string name="session_page_delta">%+d стр.</string>
     <string name="session_no_page">—</string>
+    <string name="session_menu_actions">Действия с записью</string>
+    <string name="session_menu_date">Изменить дату</string>
+    <string name="session_edit_title">Редактировать запись журнала</string>
+    <string name="session_edit_page">Страница</string>
+    <string name="session_delete_title">Удалить запись журнала?</string>
+    <string name="session_delete_message">Запись журнала будет удалена без возможности восстановления.</string>
     <string name="label_meta_isbn">ISBN</string>
     <string name="label_meta_pages">Стр.</string>
     <string name="label_meta_language">Язык</string>

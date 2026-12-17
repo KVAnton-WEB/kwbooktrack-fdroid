@@ -75,6 +75,25 @@ interface MovieDao {
     fun observeCountByKind(kind: String): Flow<Int>
 
     /**
+     * Строка, в которую вольётся импорт: id архива того же вида, затем
+     * название и год. null — импорт создаст новую строку.
+     *
+     * Вынесено из [upsertFromImport], чтобы апплиер снимка мог прочитать
+     * фото этой строки до открытия транзакции: чтение файлов внутри неё
+     * держало бы блокировку записи на всё время хеширования.
+     */
+    suspend fun findImportTarget(movie: MovieEntity, snapshotId: Long = 0L): MovieEntity? {
+        // Точное совпадение по id архива: та же самая строка, её надо обновить.
+        if (snapshotId > 0L) {
+            // Разного вида строки не сливаем: сериал не должен превратиться
+            // в фильм из-за одинакового id в архиве.
+            findById(snapshotId)?.takeIf { it.kind == movie.kind }?.let { return it }
+        }
+        // Слабый ключ — название и год: так совпадают и два разных фильма.
+        return findByTitleAndYear(movie.title, movie.year, movie.kind)
+    }
+
+    /**
      * Upsert по id архива, затем по названию и году — ключ фильма в Tellico.
      *
      * @param snapshotId id строки в архиве (свой zip-бэкап): по нему запись
@@ -82,31 +101,21 @@ interface MovieDao {
      */
     @Transaction
     suspend fun upsertFromImport(movie: MovieEntity, snapshotId: Long = 0L): Long {
-        // Точное совпадение по id архива: та же самая строка, её надо обновить.
-        if (snapshotId > 0L) {
-            val byId = findById(snapshotId)
-            // Разного вида строки не сливаем: сериал не должен превратиться
-            // в фильм из-за одинакового id в архиве.
-            if (byId != null && byId.title == movie.title && byId.kind == movie.kind) {
-                update(movie.mergeWith(byId))
-                return byId.id
-            }
+        val existing = findImportTarget(movie, snapshotId)
+        if (existing != null) {
+            // Сильный ключ — id архива; по названию и году заполненные поля
+            // существующей строки не трогаем.
+            val strong = snapshotId > 0L && existing.id == snapshotId
+            update(if (strong) movie.mergeWith(existing) else movie.mergeIntoExisting(existing))
+            return existing.id
         }
-        // Слабый ключ — название и год: так совпадают и два разных фильма.
-        // Заполненные поля существующей строки не трогаем.
-        val existing = findByTitleAndYear(movie.title, movie.year, movie.kind)
-        return if (existing != null) {
-            update(movie.mergeIntoExisting(existing))
-            existing.id
+        // Новая строка: id из архива сохраняем, если он свободен — тогда
+        // следующий импорт найдёт этот фильм точно, а не по названию.
+        return insert(if (snapshotId > 0L && findById(snapshotId) == null) {
+            movie.copy(id = snapshotId)
         } else {
-            // Новая строка: id из архива сохраняем, если он свободен — тогда
-            // следующий импорт найдёт этот фильм точно, а не по названию.
-            insert(if (snapshotId > 0L && findById(snapshotId) == null) {
-                movie.copy(id = snapshotId)
-            } else {
-                movie
-            })
-        }
+            movie
+        })
     }
 
     /**
@@ -204,5 +213,5 @@ private fun MovieEntity.mergeIntoExisting(existing: MovieEntity): MovieEntity = 
     url = existing.url ?: url,
     isDownloaded = existing.isDownloaded || isDownloaded,
     source = existing.source,
-    extraFields = existing.extraFields + extraFields,
+    extraFields = extraFields + existing.extraFields,
 )

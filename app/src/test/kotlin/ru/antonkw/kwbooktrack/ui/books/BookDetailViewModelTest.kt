@@ -23,6 +23,7 @@ import ru.antonkw.kwbooktrack.data.NoOpCoverStorage
 import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
 import ru.antonkw.kwbooktrack.data.db.entity.BookEntity
 import ru.antonkw.kwbooktrack.data.db.entity.BookStatus
+import ru.antonkw.kwbooktrack.data.db.entity.ReadingSessionEntity
 import ru.antonkw.kwbooktrack.data.repository.BookRepository
 import ru.antonkw.kwbooktrack.data.repository.NoteRepository
 import ru.antonkw.kwbooktrack.data.repository.MediaDateRepository
@@ -32,6 +33,7 @@ import ru.antonkw.kwbooktrack.data.repository.TagRepository
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.time.toDayMs
 import java.time.LocalDate
+import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -254,6 +256,61 @@ class BookDetailViewModelTest {
     }
 
     @Test
+    fun setSessionEndPageUpdatesSession() = runTest(dispatcher) {
+        val bookId = bookRepository.insert(sampleBook("Dune", pageCount = 500))
+        val sessionId = sessionRepository.insert(
+            ReadingSessionEntity(bookId = bookId, startedAt = 1000L, endPage = 50),
+        )
+
+        viewModelForBook(bookId).setSessionEndPage(sessionId, 120)
+
+        val session = sessionRepository.observeByBook(bookId)
+            .first { it.singleOrNull()?.endPage == 120 }
+        assertThat(session.single().endPage).isEqualTo(120)
+    }
+
+    @Test
+    fun setSessionDateKeepsTimeAndShiftsEnd() = runTest(dispatcher) {
+        val bookId = bookRepository.insert(sampleBook("Dune", pageCount = 500))
+        val zone = ZoneId.systemDefault()
+        val oldStart = LocalDate.of(2026, 3, 10).atTime(15, 30).atZone(zone).toInstant().toEpochMilli()
+        val sessionId = sessionRepository.insert(
+            ReadingSessionEntity(
+                bookId = bookId,
+                startedAt = oldStart,
+                endedAt = oldStart + 60_000L,
+                endPage = 50,
+            ),
+        )
+        val targetDay = LocalDate.of(2026, 3, 1)
+        val expectedStart = targetDay.atTime(15, 30).atZone(zone).toInstant().toEpochMilli()
+
+        viewModelForBook(bookId).setSessionDate(sessionId, targetDay.toDayMs())
+
+        val session = sessionRepository.observeByBook(bookId)
+            .first { it.singleOrNull()?.startedAt == expectedStart }
+            .single()
+        assertThat(session.endedAt).isEqualTo(expectedStart + 60_000L)
+    }
+
+    @Test
+    fun deleteSessionRemovesOnlyIt() = runTest(dispatcher) {
+        val bookId = bookRepository.insert(sampleBook("Dune", pageCount = 500))
+        val first = sessionRepository.insert(
+            ReadingSessionEntity(bookId = bookId, startedAt = 1000L, endPage = 50),
+        )
+        val second = sessionRepository.insert(
+            ReadingSessionEntity(bookId = bookId, startedAt = 2000L, endPage = 80),
+        )
+
+        viewModelForBook(bookId).deleteSession(first)
+
+        val rest = sessionRepository.observeByBook(bookId)
+            .first { sessions -> sessions.none { it.id == first } && sessions.isNotEmpty() }
+        assertThat(rest.map { it.id }).containsExactly(second)
+    }
+
+    @Test
     fun tagsOfBookAreShownInState() = runTest(dispatcher) {
         // Теги общие у книг и фильмов — карточка книги показывает их так же,
         // как карточка фильма.
@@ -264,6 +321,147 @@ class BookDetailViewModelTest {
         val state = viewModelForBook(bookId).uiState.first { it.tags.isNotEmpty() }
 
         assertThat(state.tags).containsExactly("фэнтези")
+    }
+
+    @Test
+    fun finishedBookCountsActiveJournalDaysAndTotalSpan() = runTest(dispatcher) {
+        val zone = ZoneId.systemDefault()
+        val startDay = LocalDate.of(2026, 3, 1)
+        val finishDay = LocalDate.of(2026, 3, 5)
+        val bookId = bookRepository.insert(
+            sampleBook("Dune", status = BookStatus.FINISHED).copy(
+                startedAt = startDay.toDayMs(),
+                finishedAt = finishDay.toDayMs(),
+            ),
+        )
+        fun instant(day: LocalDate, hour: Int) =
+            day.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+        sessionRepository.insert(
+            ReadingSessionEntity(bookId = bookId, startedAt = instant(startDay, 9), endPage = 30),
+        )
+        sessionRepository.insert(
+            ReadingSessionEntity(bookId = bookId, startedAt = instant(startDay, 20), endPage = 50),
+        )
+        sessionRepository.insert(
+            ReadingSessionEntity(bookId = bookId, startedAt = instant(finishDay, 10), endPage = 100),
+        )
+
+        val state = viewModelForBook(bookId).uiState
+            .first { it.sessions.size == 3 && it.book?.finishedAt == finishDay.toDayMs() }
+
+        // Две сессии в один день — один день чтения; плюс день завершения.
+        assertThat(state.activeReadingDays).isEqualTo(2)
+        // С 1 по 5 марта включительно.
+        assertThat(state.totalReadingDays).isEqualTo(5)
+    }
+
+    @Test
+    fun totalReadingDaysFallsBackToFirstJournalDayWithoutStartedAt() = runTest(dispatcher) {
+        val zone = ZoneId.systemDefault()
+        val firstDay = LocalDate.of(2026, 3, 1)
+        val finishDay = LocalDate.of(2026, 3, 4)
+        val bookId = bookRepository.insert(
+            sampleBook("Dune", status = BookStatus.FINISHED).copy(
+                finishedAt = finishDay.toDayMs(),
+            ),
+        )
+        sessionRepository.insert(
+            ReadingSessionEntity(
+                bookId = bookId,
+                startedAt = firstDay.atTime(9, 0).atZone(zone).toInstant().toEpochMilli(),
+                endPage = 30,
+            ),
+        )
+
+        val state = viewModelForBook(bookId).uiState
+            .first { it.sessions.size == 1 && it.book?.finishedAt == finishDay.toDayMs() }
+
+        assertThat(state.activeReadingDays).isEqualTo(1)
+        assertThat(state.totalReadingDays).isEqualTo(4)
+    }
+
+    @Test
+    fun movingEarliestSessionEarlierExtendsTotalReadingDays() = runTest(dispatcher) {
+        val zone = ZoneId.systemDefault()
+        val startDay = LocalDate.of(2026, 3, 10)
+        val movedDay = LocalDate.of(2026, 3, 1)
+        val finishDay = LocalDate.of(2026, 3, 20)
+        val bookId = bookRepository.insert(
+            sampleBook("Dune", status = BookStatus.FINISHED).copy(
+                startedAt = startDay.toDayMs(),
+                finishedAt = finishDay.toDayMs(),
+            ),
+        )
+        val oldStart = startDay.atTime(15, 0).atZone(zone).toInstant().toEpochMilli()
+        val sessionId = sessionRepository.insert(
+            ReadingSessionEntity(bookId = bookId, startedAt = oldStart, endPage = 30),
+        )
+        val expectedStart = movedDay.atTime(15, 0).atZone(zone).toInstant().toEpochMilli()
+
+        val viewModel = viewModelForBook(bookId)
+        viewModel.uiState.first { it.book != null && it.sessions.size == 1 }
+        viewModel.setSessionDate(sessionId, movedDay.toDayMs())
+
+        val state = viewModel.uiState.first {
+            it.sessions.singleOrNull()?.startedAt == expectedStart &&
+                it.book?.startedAt == movedDay.toDayMs()
+        }
+        assertThat(state.totalReadingDays).isEqualTo(20)
+    }
+
+    @Test
+    fun deletingEarliestSessionShrinksTotalReadingDaysAndClearsStart() = runTest(dispatcher) {
+        val zone = ZoneId.systemDefault()
+        val day1 = LocalDate.of(2026, 3, 1)
+        val day5 = LocalDate.of(2026, 3, 5)
+        val finishDay = LocalDate.of(2026, 3, 20)
+        val bookId = bookRepository.insert(
+            sampleBook("Dune", status = BookStatus.FINISHED).copy(
+                startedAt = day1.toDayMs(),
+                finishedAt = finishDay.toDayMs(),
+            ),
+        )
+        fun instant(day: LocalDate, hour: Int) =
+            day.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+        val first = sessionRepository.insert(
+            ReadingSessionEntity(bookId = bookId, startedAt = instant(day1, 9), endPage = 30),
+        )
+        val second = sessionRepository.insert(
+            ReadingSessionEntity(bookId = bookId, startedAt = instant(day5, 9), endPage = 60),
+        )
+
+        val viewModel = viewModelForBook(bookId)
+        viewModel.uiState.first { it.book != null && it.sessions.size == 2 }
+        viewModel.deleteSession(first)
+
+        val afterFirst = viewModel.uiState.first {
+            it.book?.startedAt == day5.toDayMs() && it.sessions.size == 1
+        }
+        assertThat(afterFirst.totalReadingDays).isEqualTo(16)
+
+        viewModel.deleteSession(second)
+
+        val afterSecond = viewModel.uiState.first {
+            it.book?.startedAt == null && it.sessions.isEmpty()
+        }
+        assertThat(afterSecond.activeReadingDays).isEqualTo(0)
+        assertThat(afterSecond.totalReadingDays).isNull()
+    }
+
+    @Test
+    fun finishedBookWithoutJournalOrStartDateHasNoReadingDuration() = runTest(dispatcher) {
+        val finishDay = LocalDate.of(2026, 3, 4)
+        val bookId = bookRepository.insert(
+            sampleBook("Dune", status = BookStatus.FINISHED).copy(
+                finishedAt = finishDay.toDayMs(),
+            ),
+        )
+
+        val state = viewModelForBook(bookId).uiState
+            .first { it.book?.finishedAt == finishDay.toDayMs() }
+
+        assertThat(state.activeReadingDays).isEqualTo(0)
+        assertThat(state.totalReadingDays).isNull()
     }
 
     private fun viewModelForBook(bookId: Long): BookDetailViewModel {

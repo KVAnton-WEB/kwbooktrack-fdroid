@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -360,19 +360,18 @@ fun LibraryScreen(
                                         .scrollbarGestures(controller),
                                 ) {
                                     itemsIndexed(rows, key = { i, row -> "${row.firstOrNull()?.id ?: 0L}_$i" }) { i, row ->
-                                        // Высота плитки считается явно: обложка
-                                        // 2:3 + фиксированный блок под текстом.
-                                        // Иначе у плиток разная высота и
-                                        // полоса прогресса уезжает за край.
+                                        // Высота ряда — по самой высокой плитке:
+                                        // обложка 2:3 + текст без фиксированного
+                                        // запаса под ним. Карточки в ряду
+                                        // растягиваются, поэтому низ ровный.
                                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                                             val gap = 12.dp
                                             val tileWidth = (maxWidth - gap * 2) / 3
                                             val coverHeight = tileWidth * 3f / 2f
-                                            val tileHeight = coverHeight + 116.dp
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .height(tileHeight),
+                                                    .height(IntrinsicSize.Max),
                                                 horizontalArrangement = Arrangement.spacedBy(gap),
                                             ) {
                                                 row.forEach { item ->
@@ -588,14 +587,14 @@ private fun BookCoverCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-                    .padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (book.rating != null && book.rating > 0) {
+            if (book.rating != null && book.rating > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
+                        .padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     repeat(book.rating) {
                         Icon(
                             imageVector = Icons.Filled.Star,
@@ -604,8 +603,6 @@ private fun BookCoverCard(
                             modifier = Modifier.size(12.dp),
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.size(12.dp))
                 }
             }
             if (item.progressPercent > 0) {
@@ -617,10 +614,6 @@ private fun BookCoverCard(
                     color = MaterialTheme.colorScheme.tertiary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
-            } else {
-                // Пустое место под полосу, чтобы звёзды в соседних плитках
-                // стояли на одной высоте.
-                Spacer(modifier = Modifier.height(6.dp))
             }
         }
     }
@@ -766,14 +759,14 @@ private fun MovieCoverCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-                    .padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (movie.rating != null && movie.rating > 0) {
+            if (movie.rating != null && movie.rating > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
+                        .padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     repeat(movie.rating) {
                         Icon(
                             imageVector = Icons.Filled.Star,
@@ -782,12 +775,8 @@ private fun MovieCoverCard(
                             modifier = Modifier.size(12.dp),
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.size(12.dp))
                 }
             }
-            // Пустое место под полосу прогресса — как у книг.
-            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }
@@ -905,11 +894,7 @@ private fun seriesProgressText(item: LibraryItem.Series): String? {
 /** Полоса прогресса сериала — по просмотренным эпизодам. */
 @Composable
 private fun SeriesProgressBar(item: LibraryItem.Series) {
-    if (item.totalEpisodes <= 0) {
-        // Пустое место под полосу, чтобы плитки стояли на одной высоте.
-        Spacer(modifier = Modifier.height(6.dp))
-        return
-    }
+    if (item.totalEpisodes <= 0) return
     val percent = SeriesProgress.percent(item.watchedEpisodes, item.totalEpisodes)
     if (percent > 0) {
         LinearProgressIndicator(
@@ -920,8 +905,6 @@ private fun SeriesProgressBar(item: LibraryItem.Series) {
             color = MaterialTheme.colorScheme.tertiary,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
         )
-    } else {
-        Spacer(modifier = Modifier.height(6.dp))
     }
 }
 

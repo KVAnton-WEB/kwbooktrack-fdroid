@@ -15,6 +15,7 @@ import ru.antonkw.kwbooktrack.data.db.KwBooktrackDatabase
 import ru.antonkw.kwbooktrack.data.db.entity.MediaKind
 import ru.antonkw.kwbooktrack.data.db.entity.MediaSource
 import ru.antonkw.kwbooktrack.data.db.entity.MovieEntity
+import ru.antonkw.kwbooktrack.data.snapshot.ExtraField
 
 @RunWith(RobolectricTestRunner::class)
 class MovieDaoTest {
@@ -92,6 +93,84 @@ class MovieDaoTest {
     }
 
     @Test
+    fun snapshotIdUpdatesRenamedMovie() = runTest {
+        // Фильм переименовали в приложении, в архиве у строки тот же id:
+        // обновляем её, а не заводим дубль по новому названию.
+        val id = dao.insert(sampleMovie(title = "Начало", year = 2010))
+
+        val mergedId = dao.upsertFromImport(
+            sampleMovie(title = "Начало (режиссёрская версия)", year = 2010),
+            snapshotId = id,
+        )
+
+        assertThat(mergedId).isEqualTo(id)
+        val rows = dao.observeAll().first()
+        assertThat(rows).hasSize(1)
+        assertThat(rows.single().title).isEqualTo("Начало (режиссёрская версия)")
+    }
+
+    @Test
+    fun snapshotIdDoesNotMergeSeriesIntoMovie() = runTest {
+        // id в архиве совпал, но вид строки другой: сериал нельзя превратить
+        // в фильм — его сезоны и прогресс повисли бы на фильме.
+        val movieId = dao.insert(sampleMovie(title = "Тьма", year = 2020))
+        val series = sampleMovie(title = "Тьма", year = 2020, kind = MediaKind.SERIES)
+
+        val importedId = dao.upsertFromImport(series, snapshotId = movieId)
+
+        assertThat(importedId).isNotEqualTo(movieId)
+        val rows = dao.observeAll().first()
+        assertThat(rows).hasSize(2)
+        assertThat(dao.findById(movieId)!!.kind).isEqualTo(MediaKind.MOVIE)
+        assertThat(dao.findById(importedId)!!.kind).isEqualTo(MediaKind.SERIES)
+    }
+
+    @Test
+    fun weakKeyKeepsExistingExtraFields() = runTest {
+        // Название и год — слабый ключ (два разных фильма могут совпасть):
+        // заполненные чужие поля существующей строки не перезаписываем.
+        val id = dao.insert(
+            sampleMovie(
+                title = "Начало",
+                year = 2010,
+                extraFields = mapOf("студия" to ExtraField("Студия", "Warner")),
+            ),
+        )
+        dao.upsertFromImport(
+            sampleMovie(
+                title = "Начало",
+                year = 2010,
+                extraFields = mapOf("студия" to ExtraField("Студия", "Pioneer")),
+            ),
+        )
+
+        assertThat(dao.findById(id)!!.extraFields["студия"]?.value).isEqualTo("Warner")
+    }
+
+    @Test
+    fun snapshotIdLetsIncomingExtraFieldsWin() = runTest {
+        // id архива — сильный ключ: это тот же фильм, новые значения чужих
+        // полей авторитетны.
+        val id = dao.insert(
+            sampleMovie(
+                title = "Начало",
+                year = 2010,
+                extraFields = mapOf("студия" to ExtraField("Студия", "Warner")),
+            ),
+        )
+        dao.upsertFromImport(
+            sampleMovie(
+                title = "Начало",
+                year = 2010,
+                extraFields = mapOf("студия" to ExtraField("Студия", "Pioneer")),
+            ),
+            snapshotId = id,
+        )
+
+        assertThat(dao.findById(id)!!.extraFields["студия"]?.value).isEqualTo("Pioneer")
+    }
+
+    @Test
     fun searchFindsByDirector() = runTest {
         dao.insert(sampleMovie(title = "Малхолланд Драйв", director = "Линч, Дэвид"))
         dao.insert(sampleMovie(title = "Синий бархат", director = "Линч, Дэвид"))
@@ -112,6 +191,8 @@ class MovieDaoTest {
         rating: Int? = null,
         isDownloaded: Boolean = false,
         updatedAt: Long = 0L,
+        kind: MediaKind = MediaKind.MOVIE,
+        extraFields: Map<String, ExtraField> = emptyMap(),
     ) = MovieEntity(
         title = title,
         originalTitle = null,
@@ -133,6 +214,7 @@ class MovieDaoTest {
         source = MediaSource.MANUAL,
         titleSearch = title.lowercase(),
         peopleSearch = (director ?: "").lowercase(),
-        extraFields = emptyMap(),
+        kind = kind,
+        extraFields = extraFields,
     )
 }

@@ -82,6 +82,25 @@ interface BookDao {
     fun observeCounts(status: BookStatus): Flow<BookCounts>
 
     /**
+     * Строка, в которую вольётся импорт: id архива, затем ISBN, затем
+     * название и автор. null — импорт создаст новую строку.
+     *
+     * Вынесено из [upsertFromImport], чтобы апплиер снимка мог прочитать
+     * фото этой строки до открытия транзакции: чтение файлов внутри неё
+     * держало бы блокировку записи на всё время хеширования.
+     */
+    suspend fun findImportTarget(book: BookEntity, snapshotId: Long = 0L): BookEntity? {
+        // Точное совпадение по id архива: та же самая строка.
+        if (snapshotId > 0L) {
+            findById(snapshotId)?.let { return it }
+        }
+        book.isbn13?.let { isbn -> findByIsbn(isbn)?.let { return it } }
+        // Слабый ключ — название и автор: так совпадают и две разные книги
+        // (два экземпляра без ISBN).
+        return findByTitleAndAuthor(book.title, book.author)
+    }
+
+    /**
      * Upsert by ISBN first, then by title+author.
      *
      * @param snapshotId id строки в архиве (свой zip-бэкап). По нему запись
@@ -90,38 +109,24 @@ interface BookDao {
      */
     @Transaction
     suspend fun upsertFromImport(book: BookEntity, snapshotId: Long = 0L): Long {
-        // Точное совпадение по id архива: та же самая строка, её надо обновить.
-        if (snapshotId > 0L) {
-            val byId = findById(snapshotId)
-            // Пробелы по краям не в счёт: CSV-парсер импортёра их обрезает,
-            // а в БД название могло попасть с пробелом (ручной ввод).
-            if (byId != null && byId.title.trim() == book.title.trim()) {
-                update(book.mergeWith(byId))
-                return byId.id
-            }
+        val existing = findImportTarget(book, snapshotId)
+        if (existing != null) {
+            // Сильный ключ — id архива или ISBN: это та же самая книга, и
+            // импорт обновляет её поля. Слабый — название и автор: заполненные
+            // поля существующей строки не трогаем, иначе вторая книга без
+            // ISBN затирала бы первую.
+            val strong = (snapshotId > 0L && existing.id == snapshotId) ||
+                (book.isbn13 != null && existing.isbn13 == book.isbn13)
+            update(if (strong) book.mergeWith(existing) else book.mergeIntoExisting(existing))
+            return existing.id
         }
-        val byIsbn = book.isbn13?.let { findByIsbn(it) }
-        if (byIsbn != null) {
-            // Сильный ключ — ISBN: это тот же товар, импорт обновляет поля.
-            update(book.mergeWith(byIsbn))
-            return byIsbn.id
-        }
-        // Слабый ключ — название и автор: так совпадают и две разные книги
-        // (два экземпляра без ISBN). Заполненные поля существующей строки не
-        // трогаем — иначе вторая книга затирала бы первую.
-        val existing = findByTitleAndAuthor(book.title, book.author)
-        return if (existing != null) {
-            update(book.mergeIntoExisting(existing))
-            existing.id
+        // Новая строка: id из архива сохраняем, если он свободен — тогда
+        // следующий импорт найдёт эту книгу точно, а не по названию.
+        return insert(if (snapshotId > 0L && findById(snapshotId) == null) {
+            book.copy(id = snapshotId)
         } else {
-            // Новая строка: id из архива сохраняем, если он свободен — тогда
-            // следующий импорт найдёт эту книгу точно, а не по названию.
-            insert(if (snapshotId > 0L && findById(snapshotId) == null) {
-                book.copy(id = snapshotId)
-            } else {
-                book
-            })
-        }
+            book
+        })
     }
 
     /**
@@ -187,7 +192,7 @@ private fun BookEntity.mergeWith(existing: BookEntity): BookEntity = copy(
     isbn13 = isbn13 ?: existing.isbn13,
     subtitle = subtitle ?: existing.subtitle,
     pageCount = pageCount ?: existing.pageCount,
-    language = language.takeIf { it.isNotBlank() && it != "ru" } ?: existing.language,
+    language = language.takeIf { it.isNotBlank() } ?: existing.language,
     genre = genre ?: existing.genre,
     publisher = publisher ?: existing.publisher,
     year = year ?: existing.year,
@@ -270,5 +275,5 @@ private fun BookEntity.mergeIntoExisting(existing: BookEntity): BookEntity = exi
     isGift = existing.isGift || isGift,
     isLent = existing.isLent || isLent,
     isSold = existing.isSold || isSold,
-    extraFields = existing.extraFields + extraFields,
+    extraFields = extraFields + existing.extraFields,
 )

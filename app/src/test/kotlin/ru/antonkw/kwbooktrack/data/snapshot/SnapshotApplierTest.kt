@@ -241,9 +241,10 @@ class SnapshotApplierTest {
         )
 
         val fields = bookRepository.findById(bookId())!!.extraFields
-        // Импорт побеждает по ключу…
-        assertThat(fields["чтец"]?.value).isEqualTo("Петрова")
-        // …а ключи, которых в импорте нет, сохраняются.
+        // Слабый ключ (название и автор) — это могут быть две разные книги,
+        // поэтому заполненное значение уже сохранённой строки остаётся…
+        assertThat(fields["чтец"]?.value).isEqualTo("Иванова")
+        // …а ключи, которых в импорте нет, тем более сохраняются.
         assertThat(fields["переводчик"]?.value).isEqualTo("Сидоров")
     }
 
@@ -302,25 +303,17 @@ class SnapshotApplierTest {
     }
 
     @Test
-    fun snapshotBookIdNeverReachesDb() = runTest {
-        // Снимок не привязан к строкам БД. Если его id уедет в insert, а такая
-        // строка уже занята — вставка молча провалится (OnConflictStrategy.IGNORE),
-        // и весь снимок уедет в bookId = -1 (нарушение внешнего ключа).
-        db.bookDao().insert(
-            BookEntity(
-                id = 42L,
-                title = "Другая книга",
-                author = "Кто-то",
-                createdAt = 1_000L,
-                updatedAt = 1_000L,
-            ),
-        )
+    fun snapshotBookIdIsKeptWhenTheRowIsFree() = runTest {
+        // Свой бэкап знает id строки — по нему следующий импорт найдёт эту
+        // книгу точно, даже если её переименовали. Если id свободен, новая
+        // строка сохраняет его.
         val snap = snapshot().let { it.copy(book = it.book.copy(id = 42L)) }
 
         applier.apply(snap, assets)
 
-        val imported = db.bookDao().observeAll().first().first { it.title == "Дорога" }
-        assertThat(imported.id).isNotEqualTo(42L)
+        val imported = db.bookDao().observeAll().first().single()
+        assertThat(imported.id).isEqualTo(42L)
+        assertThat(imported.title).isEqualTo("Дорога")
         assertThat(noteRepository.observeByMedia(imported.id, MediaType.BOOKS).first()).hasSize(2)
     }
 

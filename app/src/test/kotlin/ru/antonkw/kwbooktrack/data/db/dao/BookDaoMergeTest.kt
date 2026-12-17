@@ -265,13 +265,13 @@ class BookDaoMergeTest {
     }
 
     @Test
-    fun snapshotIdMatchesTitleIgnoringSurroundingWhitespace() = runBlocking {
-        // Реимпорт своего zip-бэкапа: в БД название с пробелом по краю (так
-        // ввёл пользователь), а CSV-парсер импортёра пробелы обрезает. Точное
-        // сравнение названий не узнавало ту же строку — и импорт плодил дубль.
+    fun snapshotIdUpdatesRenamedBook() = runBlocking {
+        // Реимпорт своего zip-бэкапа: книгу переименовали в приложении. id
+        // строки в архиве тот же, поэтому это та же книга — заголовок
+        // обновляется, а не заводится дубль.
         dao.insert(
             BookEntity(
-                title = "старикам тут не место ",
+                title = "старикам тут не место",
                 author = "Кормак Маккарти",
                 createdAt = 0L,
                 updatedAt = 0L,
@@ -281,7 +281,7 @@ class BookDaoMergeTest {
 
         val mergedId = dao.upsertFromImport(
             BookEntity(
-                title = "старикам тут не место",
+                title = "Старикам тут не место (новый перевод)",
                 author = "Кормак Маккарти",
                 createdAt = 0L,
                 updatedAt = 0L,
@@ -290,7 +290,9 @@ class BookDaoMergeTest {
         )
 
         assertThat(mergedId).isEqualTo(id)
-        assertThat(dao.observeAll().first()).hasSize(1)
+        val rows = dao.observeAll().first()
+        assertThat(rows).hasSize(1)
+        assertThat(rows.single().title).isEqualTo("Старикам тут не место (новый перевод)")
     }
 
     @Test
@@ -349,9 +351,10 @@ class BookDaoMergeTest {
     }
 
     @Test
-    fun extraFieldsAreMergedByKeyOnImport() = runBlocking {
-        // Чужие поля Tellico: импорт побеждает по ключу, а ключи, которых
-        // в импорте нет, сохраняются — пустой импорт не стирает данные.
+    fun weakKeyKeepsExistingExtraFields() = runBlocking {
+        // Слабый ключ (название и автор) — это могут быть две разные книги.
+        // Импорт не должен переписывать чужие поля уже сохранённой строки, а
+        // ключи, которых в импорте нет, тем более остаются.
         dao.insert(
             BookEntity(
                 title = "Hyperion",
@@ -375,8 +378,95 @@ class BookDaoMergeTest {
         )
 
         val fields = dao.observeAll().first().first().extraFields
+        assertThat(fields["чтец"]?.value).isEqualTo("Иванова")
+        assertThat(fields["переводчик"]?.value).isEqualTo("Сидоров")
+    }
+
+    @Test
+    fun strongKeyIsbnLetsIncomingExtraFieldsWin() = runBlocking {
+        // ISBN — сильный ключ: это тот же товар, поэтому новые значения чужих
+        // полей авторитетны, а отсутствующие в импорте ключи сохраняются.
+        dao.insert(
+            BookEntity(
+                title = "Hyperion",
+                author = "Dan Simmons",
+                isbn13 = "9780441013593",
+                createdAt = 0L,
+                updatedAt = 0L,
+                extraFields = mapOf(
+                    "чтец" to ExtraField("Чтец", "Иванова"),
+                    "переводчик" to ExtraField("Переводчик", "Сидоров"),
+                ),
+            ),
+        )
+        dao.upsertFromImport(
+            BookEntity(
+                title = "Hyperion",
+                author = "Dan Simmons",
+                isbn13 = "9780441013593",
+                createdAt = 0L,
+                updatedAt = 0L,
+                extraFields = mapOf("чтец" to ExtraField("Чтец", "Петрова")),
+            ),
+        )
+
+        val fields = dao.observeAll().first().first().extraFields
         assertThat(fields["чтец"]?.value).isEqualTo("Петрова")
         assertThat(fields["переводчик"]?.value).isEqualTo("Сидоров")
+    }
+
+    @Test
+    fun weakKeyKeepsExistingLanguage() = runBlocking {
+        // Маппер подставляет «ru» по умолчанию, когда в CSV нет языка. Для
+        // слабого ключа это не повод затирать язык уже сохранённой строки.
+        dao.insert(
+            BookEntity(
+                title = "Hyperion",
+                author = "Dan Simmons",
+                createdAt = 0L,
+                updatedAt = 0L,
+                language = "en",
+            ),
+        )
+        dao.upsertFromImport(
+            BookEntity(
+                title = "Hyperion",
+                author = "Dan Simmons",
+                createdAt = 0L,
+                updatedAt = 0L,
+                language = "ru",
+            ),
+        )
+
+        assertThat(dao.observeAll().first().single().language).isEqualTo("en")
+    }
+
+    @Test
+    fun strongKeyIsbnLetsIncomingLanguageWin() = runBlocking {
+        // Сильный ключ — ISBN: язык из новой выгрузки авторитетен, даже если
+        // это значение по умолчанию «ru».
+        dao.insert(
+            BookEntity(
+                title = "Hyperion",
+                author = "Dan Simmons",
+                isbn13 = "9780441013593",
+                createdAt = 0L,
+                updatedAt = 0L,
+                language = "en",
+            ),
+        )
+        dao.upsertFromImport(
+            BookEntity(
+                title = "Hyperion",
+                author = "Dan Simmons",
+                isbn13 = "9780441013593",
+                createdAt = 0L,
+                updatedAt = 0L,
+                language = "ru",
+            ),
+        )
+
+        assertThat(dao.observeAll().first().single().language).isEqualTo("ru")
     }
 }
 

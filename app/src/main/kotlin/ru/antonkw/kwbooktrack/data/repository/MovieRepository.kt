@@ -84,6 +84,10 @@ class MovieRepository @Inject constructor(
 
     suspend fun findById(id: Long): MovieEntity? = movieDao.findById(id)
 
+    /** id строки, в которую вольётся импорт; null — будет новая. */
+    suspend fun findImportTargetId(movie: MovieEntity, snapshotId: Long = 0L): Long? =
+        movieDao.findImportTarget(movie, snapshotId)?.id
+
     /** Фильм по id потоком — для экрана карточки. */
     fun observeById(id: Long): Flow<MovieEntity?> = movieDao.observeById(id)
 

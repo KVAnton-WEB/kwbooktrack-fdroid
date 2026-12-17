@@ -28,7 +28,16 @@ object ImportFormatDetector {
      */
     fun detect(file: File): ImportFormat {
         val head = file.inputStream().use { input ->
-            ByteArray(HEAD_BYTES).also { input.read(it) }
+            val buffer = ByteArray(HEAD_BYTES)
+            var total = 0
+            // read(ByteArray) может вернуть меньше запрошенного даже не в конце
+            // файла; остаток буфера остался бы нулями и попал в строку.
+            while (total < buffer.size) {
+                val read = input.read(buffer, total, buffer.size - total)
+                if (read < 0) break
+                total += read
+            }
+            if (total == buffer.size) buffer else buffer.copyOf(total)
         }
         if (!isZip(head)) {
             val text = String(head, Charsets.UTF_8)

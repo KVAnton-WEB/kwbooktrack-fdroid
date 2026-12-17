@@ -23,7 +23,10 @@ class TellicoCsvReader @Inject constructor() {
                 // названия.
                 if (index == 0) name.removePrefix("\uFEFF") else name
             }
-            parser.records.map { record -> record.toTellicoRecord(headers) }
+            // Итерируем парсер, а не parser.records: тот сначала собирает все
+            // строки в список, и на большой выгрузке это лишняя копия всей
+            // коллекции в памяти.
+            parser.map { record -> record.toTellicoRecord(headers) }
         }
 
     private fun CSVRecord.toTellicoRecord(headers: List<String>): TellicoRecord {

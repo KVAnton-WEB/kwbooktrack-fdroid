@@ -53,6 +53,32 @@ class ReadingSessionDaoTest {
         assertThat(sessions.single().durationSec).isEqualTo(1800)
     }
 
+    @Test
+    fun updateAndDeleteTouchOnlyTargetSession() = runTest {
+        val id = sessionDao.insert(session(startedAt = 100, endPage = 50))
+        val other = sessionDao.insert(session(startedAt = 200, endPage = 80))
+
+        sessionDao.update(sessionDao.findById(bookId, id)!!.copy(endPage = 60))
+        assertThat(sessionDao.findById(bookId, id)!!.endPage).isEqualTo(60)
+        assertThat(sessionDao.findById(bookId, other)!!.endPage).isEqualTo(80)
+
+        sessionDao.deleteById(bookId, id)
+        assertThat(sessionDao.findById(bookId, id)).isNull()
+        assertThat(sessionDao.observeByBook(bookId).first().map { it.id }).containsExactly(other)
+    }
+
+    @Test
+    fun findAndDeleteIgnoreAnotherBooksSession() = runTest {
+        val otherBookId = bookDao.insert(
+            BookEntity(title = "Other", author = "Anon", createdAt = 0L, updatedAt = 0L),
+        )
+        val id = sessionDao.insert(session(startedAt = 100, endPage = 50))
+
+        assertThat(sessionDao.findById(otherBookId, id)).isNull()
+        assertThat(sessionDao.deleteById(otherBookId, id)).isEqualTo(0)
+        assertThat(sessionDao.findById(bookId, id)).isNotNull()
+    }
+
     private fun session(
         startedAt: Long,
         endPage: Int? = null,

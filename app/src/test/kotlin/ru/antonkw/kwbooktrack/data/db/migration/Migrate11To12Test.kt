@@ -46,7 +46,7 @@ class Migrate11To12Test {
         val db = Room.databaseBuilder(ctx, KwBooktrackDatabase::class.java, dbName)
             .addMigrations(
                 Migrate9To10, Migrate10To11, Migrate11To12, Migrate12To13,
-                Migrate13To14, Migrate14To15, Migrate15To16,
+                Migrate13To14, Migrate14To15, Migrate15To16, Migrate16To17,
             )
             .build()
         try {

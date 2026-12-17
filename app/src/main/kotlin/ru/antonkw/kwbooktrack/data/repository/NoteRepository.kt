@@ -1,24 +1,13 @@
 package ru.antonkw.kwbooktrack.data.repository
 
+import androidx.sqlite.db.SimpleSQLiteQuery
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import ru.antonkw.kwbooktrack.data.db.dao.NoteDao
 import ru.antonkw.kwbooktrack.data.db.entity.MediaType
 import ru.antonkw.kwbooktrack.data.db.entity.NoteEntity
-import ru.antonkw.kwbooktrack.data.db.entity.NoteKind
 import ru.antonkw.kwbooktrack.data.storage.PhotoStorage
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/**
- * Совпадение тела заметки с токенами поиска — регистр не важен.
- *
- * Сравнение в Kotlin: там сворачивание регистра Unicode-полное, а в SQL
- * зависит от сборки SQLite (в системной сборке для приложений ICU выключен,
- * и LOWER() трогает только латиницу).
- */
-internal fun noteMatchesTokens(body: String, tokens: List<String>): Boolean =
-    tokens.all { body.contains(it, ignoreCase = true) }
 
 @Singleton
 class NoteRepository @Inject constructor(
@@ -32,19 +21,20 @@ class NoteRepository @Inject constructor(
         noteDao.observeByMedia(mediaId, mediaType)
 
     fun search(query: String): Flow<List<NoteEntity>> {
-        val tokens = query
+        val tokens = query.lowercase()
             .split(Regex("\\s+"))
             .map { it.filter { ch -> ch.isLetterOrDigit() } }
             .filter { it.isNotEmpty() }
         if (tokens.isEmpty()) return observeAll()
-        // Фильтр в Kotlin, а не в SQL: системная сборка SQLite для приложений
-        // собрана без ICU, и LOWER() сворачивает регистр только для латинских
-        // букв — кириллица остаётся как есть, и поиск по русским заметкам
-        // ничего не находил. Так же сделано для книг и фильмов: там регистр
-        // сворачивается в Kotlin при записи в колонку title_search.
-        return observeAll().map { notes ->
-            notes.filter { note -> noteMatchesTokens(note.bodyMd, tokens) }
-        }
+        // Обе стороны сравнения уже в нижнем регистре: body_search заполняется
+        // через lowercase() при записи, токен — здесь. LOWER() в SQL не
+        // используется: SQLite без ICU сворачивает регистр только для
+        // латиницы и молча не нашёл бы кириллицу.
+        val where = tokens.joinToString(" AND ") { "body_search LIKE ?" }
+        val args = tokens.map { "%$it%" }.toTypedArray()
+        return noteDao.rawSearch(
+            SimpleSQLiteQuery("SELECT * FROM notes WHERE $where ORDER BY created_at DESC", args),
+        )
     }
 
     suspend fun findById(id: Long): NoteEntity? = noteDao.findById(id)
@@ -55,15 +45,21 @@ class NoteRepository @Inject constructor(
             createdAt = if (note.createdAt == 0L) now else note.createdAt,
             updatedAt = now,
         )
-        return noteDao.insert(withTimestamps)
+        return noteDao.insert(withSearchKey(withTimestamps))
     }
 
     suspend fun update(note: NoteEntity): Int =
-        noteDao.update(note.copy(updatedAt = System.currentTimeMillis()))
+        noteDao.update(withSearchKey(note.copy(updatedAt = System.currentTimeMillis())))
 
     suspend fun delete(note: NoteEntity): Int {
-        photoStorage.deleteForNote(note.id)
-        return noteDao.delete(note)
+        // Сначала запоминаем пути до удаления строк: после DELETE note_id
+        // станет NULL, и фото уже не найти по заметке.
+        val paths = noteDao.photosForNote(note.id).map { it.path }
+        val deleted = noteDao.deleteWithPhotos(note)
+        photoStorage.deletePaths(paths)
+        return deleted
     }
 
+    private fun withSearchKey(note: NoteEntity): NoteEntity =
+        note.copy(bodySearch = note.bodyMd.lowercase())
 }

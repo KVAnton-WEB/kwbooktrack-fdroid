@@ -27,7 +27,7 @@ import ru.antonkw.kwbooktrack.data.repository.SessionRepository
 import ru.antonkw.kwbooktrack.data.repository.SeriesRepository
 import ru.antonkw.kwbooktrack.data.stats.StatsCalculator
 import ru.antonkw.kwbooktrack.data.time.toDayDate
-import ru.antonkw.kwbooktrack.data.time.toLocalDayStartMs
+import ru.antonkw.kwbooktrack.data.time.toLocalDay
 import java.time.LocalDate
 import java.time.YearMonth
 import javax.inject.Inject
@@ -173,9 +173,15 @@ class CalendarViewModel @Inject constructor(
             .groupBy({ it.second.toDayDate() }, { it.first })
         val pagesByDate = StatsCalculator.aggregateDailyPages(sessions).associate { it.date to it.pages }
         val booksById = books.associateBy { it.id }
+        // Сессии по дню — одним проходом: поиск по всем сессиям в каждой
+        // ячейке месяца — это O(дней × сессий) на каждом пересчёте.
+        val sessionBooksByDate = sessions.groupBy { it.startedAt.toLocalDay() }
+            .mapValues { (_, daySessions) ->
+                daySessions.mapNotNull { session -> booksById[session.bookId]?.toCalendarBook() }
+            }
         return monthGrid(month) { date ->
             val booksForDay = (
-                sessionsForDate(date, sessions, booksById) +
+                sessionBooksByDate[date].orEmpty() +
                     finishedByDate[date].orEmpty().map { it.toCalendarBook() }
                 ).distinctBy { it.id }
             CalendarDay(date = date, books = booksForDay, pages = pagesByDate[date] ?: 0)
@@ -222,17 +228,6 @@ class CalendarViewModel @Inject constructor(
             cells[firstDow + dayOfMonth - 1] = day(date)
         }
         return CalendarUiState(month = month, days = cells)
-    }
-
-    private fun sessionsForDate(
-        date: LocalDate,
-        sessions: List<ru.antonkw.kwbooktrack.data.db.entity.ReadingSessionEntity>,
-        booksById: Map<Long, ru.antonkw.kwbooktrack.data.db.entity.BookEntity>,
-    ): List<CalendarBook> {
-        val start = date.toLocalDayStartMs()
-        val end = date.plusDays(1).toLocalDayStartMs()
-        return sessions.filter { it.startedAt in start until end }
-            .mapNotNull { session -> booksById[session.bookId]?.toCalendarBook() }
     }
 
     private fun ru.antonkw.kwbooktrack.data.db.entity.BookEntity.toCalendarBook() =
