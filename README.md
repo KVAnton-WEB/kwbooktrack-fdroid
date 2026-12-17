@@ -117,7 +117,7 @@ the app: About → Interface language → English.
 
 ## Install
 
-- [Download the signed APK from GitHub Releases](https://github.com/KVAnton-WEB/kwbooktrack-fdroid/releases/tag/v0.10.20-fdroid.1)
+- [Download the signed APK from GitHub Releases](https://github.com/KVAnton-WEB/kwbooktrack-fdroid/releases/tag/v0.10.21-fdroid.1)
 
 kwbooktrack is not yet listed in the main F-Droid repository. The submission metadata is
 prepared in `fastlane/metadata/android/` and `docs/fdroid/`; the package page will be added
